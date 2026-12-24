@@ -1,0 +1,27 @@
+import {
+  allowModelRequest,
+  createUpload,
+  ensureReader,
+  reply,
+  sameOrigin,
+  uploadsAvailable,
+} from "@/lib/server/session";
+import { writeCase } from "@/lib/server/upload";
+import { uploadSchema } from "@/lib/shared/contracts";
+
+// Writing a case usually takes 20 to 45 seconds.
+export const maxDuration = 60;
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request))
+    return reply({ error: "Cross-origin request refused" }, 403);
+  if (!uploadsAvailable) return reply({ error: "Unavailable" }, 503);
+  const body = uploadSchema.safeParse(await request.json().catch(() => null));
+  if (!body.success) return reply({ error: "Invalid chapter" }, 400);
+  await ensureReader();
+  if (!(await allowModelRequest()))
+    return reply({ error: "Too many requests" }, 429);
+  const upload = await writeCase(body.data);
+  if (!upload) return reply({ error: "No case written" }, 502);
+  return reply({ id: await createUpload(upload) }, 201);
+}

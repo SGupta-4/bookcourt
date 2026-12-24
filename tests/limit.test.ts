@@ -21,13 +21,19 @@ test("the site stops calling Sarvam after 500 requests in a day", async () => {
   try {
     const { interpret } = await import("@/lib/server/sarvam");
     const { judge } = await import("@/lib/server/match");
-    for (let i = 0; i < 500; i++) await interpret("He was afraid.");
-    expect(await interpret("He was afraid.")).toBeNull();
+    const ask = () =>
+      interpret(
+        "He was afraid.",
+        { claim: "He attacked.", witness: "Victor", source: "E5B" },
+        "One hand was stretched out.",
+      );
+    for (let i = 0; i < 500; i++) await ask();
+    expect(await ask()).toBeNull();
     const argument = { text: "He was afraid.", source: "E5B" as const };
     expect((await judge("bedside", [argument, argument])).by).toMatch(/word/);
     expect(fetch).toHaveBeenCalledTimes(500);
     vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
-    expect(await interpret("He was afraid.")).toBe("fear");
+    expect(await ask()).toBe("fear");
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();

@@ -40,13 +40,19 @@ function Banner({ view: v }: { view: Snapshot }) {
   return (
     <div className="banner">
       <div className="art" aria-hidden="true">
-        <img src="/castle.webp" alt="" className="castle" />
+        {v.bookId === "frankenstein" && (
+          <img src="/castle.webp" alt="" className="castle" />
+        )}
         <img className="seal" src="/seal.png" alt="" />
       </div>
       <div className="headline">
-        <div className="kicker case-no">Case 00{v.total === 2 ? "1" : "2"}</div>
-        <h1>Frankenstein</h1>
-        <div className="author">by Mary Shelley</div>
+        <div className="kicker case-no">
+          {v.bookId === "uploads"
+            ? "Your book"
+            : "Case 00" + (v.total === 2 ? "1" : "2")}
+        </div>
+        <h1 className={v.title.length > 16 ? "long" : undefined}>{v.title}</h1>
+        {v.author && <div className="author">by {v.author}</div>}
         <h2>{v.question}</h2>
         <div className="stats">
           <span>
@@ -156,7 +162,7 @@ function Pins({ view: v, open }: Controls) {
       ) : (
         saved.map((p) => (
           <button className="pinned" key={p.id} onClick={() => open(p.id)}>
-            <b>Chapter {p.chapter}</b>“{p.text.slice(0, 70)}…”
+            <b>{p.chapter}</b>“{p.text.slice(0, 70)}…”
           </button>
         ))
       )}
@@ -182,10 +188,8 @@ function Reader({ view: v, busy, send }: Controls) {
             Reading {v.index + 1} of {v.total}
           </div>
           <h2>
-            Chapter {v.readings[0].chapter}
-            <span>
-              {v.index ? "The creature’s account" : "Victor’s account"}
-            </span>
+            {v.readings[0].chapter}
+            {v.account && <span>{v.account}</span>}
           </h2>
         </div>
         <div className="sizer">
@@ -268,7 +272,7 @@ export function Evidence({
       {source.map((p) => (
         <div className="exhibit" key={p.id}>
           <div className="kicker">
-            Chapter {p.chapter} · {p.id}
+            {p.chapter} · {p.id}
           </div>
           <strong>{p.narrator}</strong>
           <blockquote>{p.text}</blockquote>
@@ -285,9 +289,7 @@ export function Evidence({
           )}
         </div>
       ))}
-      <p className="fine">
-        Mary Shelley, Frankenstein · Project Gutenberg eBook 84
-      </p>
+      <p className="fine">{v.credit}</p>
     </div>
   );
 }
@@ -336,7 +338,8 @@ export default function Trial({
   const [confirmBack, setConfirmBack] = useState<BackStep | null>(null);
   const panel = useRef<HTMLElement>(null);
   const sync = useRef(false);
-  const api = "/api/trials/frankenstein/" + v.caseId;
+  const api = `/api/trials/${v.bookId}/${v.caseId}`;
+  const uploaded = v.bookId === "uploads";
   useEffect(() => {
     setBusy(false);
     const reset = (e: PageTransitionEvent) => {
@@ -501,7 +504,7 @@ export default function Trial({
           {v.phase === "result" && (
             <>
               <Results {...controls} />
-              <Continue />
+              {!uploaded && <Continue />}
             </>
           )}
         </article>
@@ -519,7 +522,7 @@ export default function Trial({
       <footer>
         <span>
           <ScrollText />
-          Mary Shelley · Project Gutenberg #84
+          {uploaded ? v.credit : "Mary Shelley · Project Gutenberg #84"}
         </span>
         <button onClick={() => show("privacy")}>Saved progress</button>
       </footer>
@@ -563,6 +566,8 @@ export default function Trial({
                 Progress is saved separately for each case. Anonymous access
                 expires after 90 days of inactivity. Clearing this browser’s
                 cookie loses access.
+                {uploaded &&
+                  " Deleting this progress also removes the case from Your books."}
               </p>
               <button
                 className="secondary"
@@ -572,7 +577,8 @@ export default function Trial({
                   try {
                     const res = await fetch(api, { method: "DELETE" });
                     if (res.ok) {
-                      location.reload();
+                      if (uploaded) location.assign("/books/frankenstein");
+                      else location.reload();
                       return;
                     }
                   } catch {}

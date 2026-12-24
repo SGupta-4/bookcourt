@@ -1,9 +1,9 @@
 import "server-only";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { CaseId, Line } from "@/lib/shared/contracts";
+import type { Line } from "@/lib/shared/contracts";
 
-export function audioPath(caseId: CaseId, line: Line) {
+export function audioPath(caseId: string, line: Line) {
   return join(
     process.cwd(),
     "content",
@@ -15,6 +15,6 @@ export function audioPath(caseId: CaseId, line: Line) {
     line.id + ".wav",
   );
 }
-export function withAvailability(caseId: CaseId, line: Line): Line {
+export function withAvailability(caseId: string, line: Line): Line {
   return { ...line, audio: existsSync(audioPath(caseId, line)) };
 }

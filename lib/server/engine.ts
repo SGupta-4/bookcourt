@@ -4,11 +4,13 @@ import type {
   Action,
   CaseId,
   Phase,
+  Reason,
   Ruling,
   Snapshot,
   Line,
   Passage,
 } from "@/lib/shared/contracts";
+import type { Upload } from "./upload";
 import { resolve } from "./scope";
 import { withAvailability } from "./audio";
 
@@ -18,40 +20,13 @@ const second = {
   after: "c12",
   exhibits: [...first.exhibits, "E12A", "E12B"],
 };
-const cases = {
-  abandonment: {
-    question:
-      "Was Victor Frankenstein responsible for abandoning his creation?",
-    verdicts: ["Responsible", "Not responsible", "Insufficient evidence"],
-    list: resolve(edition, {
-      scope: "selected",
-      chapters: ["c05", "c12"],
-      excerpts: { c05: first.exhibits, c12: ["E12A", "E12B"] },
-      hearings: [first, second],
-    }),
-  },
-  bedside: {
-    question: "Did Victor witness an attack at his bedside?",
-    verdicts: ["Supported", "Unsupported", "Uncertain"],
-    list: resolve(edition, {
-      scope: "single",
-      chapters: ["c05"],
-      excerpts: { c05: first.exhibits },
-      hearings: [first],
-    }),
-  },
-};
 const passages: Record<string, Passage> = Object.fromEntries(
   Object.values(edition.exhibits).map(({ id, text, narrator, sectionId }) => [
     id,
-    { id, text, narrator, chapter: Number(sectionId.slice(1)) },
+    { id, text, narrator, chapter: "Chapter " + Number(sectionId.slice(1)) },
   ]),
 );
 const bedside = passages.E5B.text;
-const words = bedside
-  .slice(bedside.indexOf("He might have spoken"))
-  .split(" ")
-  .map((text, i) => ({ text, id: "E5B-" + i }));
 const quotes = [
   bedside.slice(
     bedside.indexOf("one hand"),
@@ -126,9 +101,173 @@ const reasoning = [
     ],
   },
 ];
-const analysis = "Victor saw a hand. What it meant was his interpretation.";
+type Case = Pick<
+  Snapshot,
+  "bookId" | "title" | "author" | "credit" | "question" | "verdicts" | "account"
+> & {
+  list: ReturnType<typeof resolve>;
+  passages: Record<string, Passage>;
+  context: string;
+  lines: Line[];
+  questions: string[];
+  testimony: Line[];
+  /** The line readers challenge, and the one word in `sentence` that casts doubt on it. */
+  challenge: Pick<
+    NonNullable<Snapshot["challenge"]>,
+    "id" | "claim" | "witness" | "source" | "labels"
+  >;
+  sentence: string;
+  marker: string;
+  hints: Record<Reason, string>;
+  analysis: string;
+  cited: string;
+  /** Replies to a ruling for the first verdict, and to any other ruling. */
+  counters: [string, string];
+};
+const frankenstein = {
+  bookId: "frankenstein",
+  title: "Frankenstein",
+  author: "Mary Shelley",
+  credit: "Mary Shelley, Frankenstein · Project Gutenberg eBook 84",
+  account: "Victor’s account",
+  passages,
+  context:
+    "Victor has just brought his creation to life. He describes what happened that night.",
+  questions: ["What did you see?", "What did you do next?"],
+  testimony,
+  challenge: {
+    id: "attack",
+    claim: "The creature tried to attack him.",
+    witness: "Victor",
+    source: "E5B",
+    labels: {
+      inferred_intent: "Intent is inferred",
+      fear: "Victor was afraid",
+      observation: "What did he see?",
+    },
+  },
+  sentence: bedside.slice(bedside.indexOf("He might have spoken")),
+  marker: "seemingly",
+  hints: {
+    inferred_intent: "Which word tells us how certain Victor was?",
+    fear: "Fear tells us how Victor felt. Which word tells us how certain he was?",
+    observation:
+      "Listen to Victor’s own words. Which part is his interpretation?",
+  },
+  analysis: "Victor saw a hand. What it meant was his interpretation.",
+  cited: "Cited the gesture",
+};
+const cases: Record<CaseId, Case> = {
+  abandonment: {
+    ...frankenstein,
+    question:
+      "Was Victor Frankenstein responsible for abandoning his creation?",
+    verdicts: ["Responsible", "Not responsible", "Insufficient evidence"],
+    list: resolve(edition, {
+      scope: "selected",
+      chapters: ["c05", "c12"],
+      excerpts: { c05: first.exhibits, c12: ["E12A", "E12B"] },
+      hearings: [first, second],
+    }),
+    lines: argumentsByCase.abandonment,
+    counters: [
+      "Victor was frightened and could not have known about the creature’s later kindness.",
+      "Fear explains why Victor fled. Did it end his duty to care for a life he created?",
+    ],
+  },
+  bedside: {
+    ...frankenstein,
+    question: "Did Victor witness an attack at his bedside?",
+    verdicts: ["Supported", "Unsupported", "Uncertain"],
+    list: resolve(edition, {
+      scope: "single",
+      chapters: ["c05"],
+      excerpts: { c05: first.exhibits },
+      hearings: [first],
+    }),
+    lines: argumentsByCase.bedside,
+    counters: [
+      "An outstretched hand alone cannot prove a threat.",
+      "An outstretched hand cannot rule out a threat, either.",
+    ],
+  },
+};
+/** An uploaded chapter plays as one hearing, like the bedside case. */
+function uploadedCase(u: Upload): Case {
+  const ids = ["A", "B"];
+  const passage = (id: string, i: number): Passage => ({
+    id,
+    chapter: u.chapter,
+    narrator: u.title,
+    text: u.passages[i],
+  });
+  return {
+    bookId: "uploads",
+    title: u.title,
+    author: u.author,
+    credit: [u.author, u.title].filter(Boolean).join(", ") + " · Your copy",
+    question: u.question,
+    verdicts: ["Supported", "Unsupported", "Uncertain"],
+    list: [
+      {
+        id: "upload",
+        ids,
+        hearing: { id: "h1", after: "upload", exhibits: ids },
+      },
+    ],
+    passages: Object.fromEntries(ids.map((id, i) => [id, passage(id, i)])),
+    context: u.context,
+    lines: [
+      { id: "doubt", speaker: "Prosecution", source: u.source, text: u.doubt },
+      { id: "claim", speaker: "Defense", source: u.source, text: u.claim },
+    ],
+    questions: ["What did you say in this scene?"],
+    testimony: [
+      {
+        id: "witness-0",
+        speaker: u.witness,
+        source: u.source,
+        text: u.sentence.replace(/^["“”]|["“”]$/g, ""),
+      },
+    ],
+    challenge: {
+      id: "claim",
+      claim: u.claim,
+      witness: u.witness,
+      source: u.source,
+      labels: {
+        inferred_intent: "This is inferred",
+        fear: "The witness was emotional",
+        observation: "What did the witness see?",
+      },
+    },
+    sentence: u.sentence,
+    marker: u.word,
+    hints: {
+      inferred_intent: "Which word tells us how certain the witness was?",
+      fear: "Emotion tells us how the witness felt. Which word tells us how certain they were?",
+      observation:
+        "Listen to the witness’s own words. Which part is interpretation?",
+    },
+    analysis: u.analysis,
+    cited: "Cited the disputed passage",
+    counters: [u.ifYes, u.ifNo],
+  };
+}
+const caseOf = (s: State) =>
+  s.upload ? uploadedCase(s.upload) : cases[s.caseId as CaseId];
+const wordsIn = ({ sentence, challenge }: Case) =>
+  sentence
+    .split(" ")
+    .map((text, i) => ({ text, id: challenge.source + "-" + i }));
+/** Drops case and punctuation, so "Perhaps," matches "perhaps". */
+export const bare = (word: string) =>
+  word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+
 export type State = {
-  caseId: CaseId;
+  caseId: string;
+  /** The generated case, when the reader added this book themselves. */
+  upload?: Upload;
   version: number;
   phase: Phase;
   index: number;
@@ -143,7 +282,7 @@ export type State = {
   answer?: string;
   answers: string[];
 };
-export function initial(caseId: CaseId): State {
+export function initial(caseId: string): State {
   return {
     caseId,
     version: 0,
@@ -164,9 +303,10 @@ function score(s: State) {
     earned,
     max,
   });
+  const { cited, marker, challenge } = caseOf(s);
   const rows = [
-    point("Cited the gesture", Number(s.rulings[0].pins.includes("E5B"))),
-    point("Found “seemingly”", Number(s.marker)),
+    point(cited, Number(s.rulings[0].pins.includes(challenge.source))),
+    point(`Found “${marker}”`, Number(s.marker)),
     point("Challenged the inference", s.inference, 2),
   ];
   if (s.caseId === "abandonment") {
@@ -188,7 +328,8 @@ function score(s: State) {
 }
 export function project(s: State): Snapshot {
   const { caseId, phase, index, version } = s;
-  const { list, question, verdicts } = cases[caseId];
+  const config = caseOf(s);
+  const { list, question, verdicts, passages, analysis } = config;
   const current = list[index];
   const hide = phase === "recall" && !s.assisted;
   const ids =
@@ -200,7 +341,11 @@ export function project(s: State): Snapshot {
           : first.exhibits
         : current.hearing!.exhibits;
   const view: Snapshot = {
+    bookId: config.bookId,
     caseId,
+    title: config.title,
+    author: config.author,
+    credit: config.credit,
     phase,
     index,
     version,
@@ -217,29 +362,26 @@ export function project(s: State): Snapshot {
     rulings: phase === "recall" || phase === "read" ? [] : s.rulings,
   };
   if (s.answer !== undefined) view.recallAnswered = true;
-  if (phase === "read")
+  if (phase === "read") {
+    view.account = index ? "The creature’s account" : config.account;
     view.context =
       index === 0
-        ? "Victor has just brought his creation to life. He describes what happened that night."
+        ? config.context
         : "The creature has seen two young cottagers go hungry to feed an old man. What does its response suggest about its capacity for care?";
+  }
   if (phase === "hearing") {
-    view.lines = (index === 0 ? argumentsByCase[caseId] : later).map((l) =>
+    view.lines = (index === 0 ? config.lines : later).map((l) =>
       withAvailability(caseId, l),
     );
     if (!index) {
-      view.questions = ["What did you see?", "What did you do next?"];
+      view.questions = config.questions;
       if (s.witness !== undefined)
-        view.witness = withAvailability(caseId, testimony[s.witness]);
+        view.witness = withAvailability(caseId, config.testimony[s.witness]);
       if (!s.inference)
         view.challenge = {
-          id: "attack",
-          words,
+          ...config.challenge,
+          words: wordsIn(config),
           live: !!process.env.SARVAM_API_KEY,
-          labels: {
-            inferred_intent: "Intent is inferred",
-            fear: "Victor was afraid",
-            observation: "What did he see?",
-          },
         };
       view.response = s.response;
     }
@@ -258,14 +400,7 @@ export function project(s: State): Snapshot {
   if (phase === "result") {
     view.score = score(s);
     const favors = s.rulings.at(-1)!.choice === verdicts[0];
-    view.counter =
-      caseId === "bedside"
-        ? favors
-          ? "An outstretched hand alone cannot prove a threat."
-          : "An outstretched hand cannot rule out a threat, either."
-        : favors
-          ? "Victor was frightened and could not have known about the creature’s later kindness."
-          : "Fear explains why Victor fled. Did it end his duty to care for a life he created?";
+    view.counter = config.counters[favors ? 0 : 1];
   }
   return view;
 }
@@ -274,10 +409,15 @@ export function transition(s: State, a: Action): State | null {
   if (s.version !== a.version) return null;
   const { phase, index, caseId } = s;
   const next = { ...s, version: s.version + 1 };
-  const config = cases[caseId];
+  const config = caseOf(s);
+  const { passages, challenge, marker, hints, analysis } = config;
   switch (a.type) {
     case "RESTART":
-      return { ...initial(caseId), version: next.version };
+      return {
+        ...initial(caseId),
+        upload: s.upload,
+        version: next.version,
+      };
     case "MARK_READ":
       if (phase !== "read") return null;
       next.phase = config.list[index].hearing ? "hearing" : "pause";
@@ -308,30 +448,29 @@ export function transition(s: State, a: Action): State | null {
       break;
     }
     case "WITNESS":
-      if (phase !== "hearing" || index !== 0) return null;
+      if (
+        phase !== "hearing" ||
+        index !== 0 ||
+        !config.testimony[a.payload.question]
+      )
+        return null;
       next.witness = a.payload.question;
       break;
     case "OBJECT": {
       const { span, reason } = a.payload;
-      const hit = words.find((w) => w.id === span);
+      const hit = wordsIn(config).find((w) => w.id === span);
       if (phase !== "hearing" || index !== 0 || s.inference || !hit)
         return null;
-      const marker = hit.text === "seemingly";
-      const success = marker && reason === "inferred_intent";
-      next.marker = s.marker || marker;
+      const found = bare(hit.text) === bare(marker);
+      const success = found && reason === "inferred_intent";
+      next.marker = s.marker || found;
       next.attempts++;
       if (success) next.inference = s.attempts ? 1 : 2;
       if (reason === "observation") next.witness = 0;
       next.response = {
         success,
-        source: "E5B",
-        message: success
-          ? analysis
-          : reason === "fear"
-            ? "Fear tells us how Victor felt. Which word tells us how certain he was?"
-            : reason === "observation"
-              ? "Listen to Victor’s own words. Which part is his interpretation?"
-              : "Which word tells us how certain Victor was?",
+        source: challenge.source,
+        message: success ? analysis : hints[reason],
       };
       break;
     }

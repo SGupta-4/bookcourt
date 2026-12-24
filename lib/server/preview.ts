@@ -2,10 +2,9 @@ import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import type { State } from "./engine";
-import type { CaseId } from "@/lib/shared/contracts";
 
 // Stateless demo only. Use Neon for atomic updates across concurrent tabs.
-const name = (id: CaseId) => "bc-preview-" + id;
+const name = (id: string) => "bc-preview-" + id;
 function secret() {
   const key = Buffer.from(process.env.BOOKCOURT_PREVIEW_KEY!.trim(), "hex");
   if (key.length !== 32) throw Error("Invalid preview configuration");
@@ -13,7 +12,7 @@ function secret() {
 }
 export async function readPreview(
   reader: string,
-  id: CaseId,
+  id: string,
 ): Promise<State | null> {
   const cookie = (await cookies()).get(name(id))?.value;
   if (!cookie) return null;
@@ -56,6 +55,6 @@ export async function savePreview(reader: string, state: State, ttl: number) {
     maxAge: ttl,
   });
 }
-export async function clearPreview(id: CaseId) {
+export async function clearPreview(id: string) {
   (await cookies()).delete(name(id));
 }

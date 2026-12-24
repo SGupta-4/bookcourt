@@ -5,13 +5,15 @@ export type CaseId = (typeof caseIds)[number];
 export type Phase = "read" | "hearing" | "rule" | "pause" | "recall" | "result";
 export type Passage = {
   id: string;
-  chapter: number;
+  /** The heading readers see, such as "Chapter 5". */
+  chapter: string;
   narrator: string;
   text: string;
 };
 export type Line = {
   id: string;
-  speaker: "Prosecution" | "Defense" | "Victor";
+  /** A side, or the name of the witness. */
+  speaker: string;
   text: string;
   source: string;
   audio?: boolean;
@@ -22,7 +24,12 @@ export type Ruling = { choice: string; reason: string; pins: string[] };
 export type Question = { prompt: string; choices: string[] };
 export type Snapshot = {
   version: number;
-  caseId: CaseId;
+  bookId: string;
+  /** A CaseId, or an uploadId for a reader's own book. */
+  caseId: string;
+  title: string;
+  author: string;
+  credit: string;
   phase: Phase;
   index: number;
   total: number;
@@ -32,6 +39,7 @@ export type Snapshot = {
   rulings: Ruling[];
   verdicts: string[];
   context?: string;
+  account?: string;
   lines?: Line[];
   questions?: string[];
   witness?: Line;
@@ -43,6 +51,9 @@ export type Snapshot = {
   };
   challenge?: {
     id: string;
+    claim: string;
+    witness: string;
+    source: string;
     words: { id: string; text: string }[];
     labels: Record<Reason, string>;
     live: boolean;
@@ -56,6 +67,18 @@ export type Snapshot = {
   analysis?: string;
   score?: { label: string; earned: number; max: number }[];
 };
+/** Uploaded cases use random IDs in this format, which is also safe in a local file name. */
+export const uploadId = /^[0-9a-f]{16}$/;
+/** In characters. Longer chapters often make the model run out of time or tokens. */
+export const chapterLength = { min: 600, max: 12000 };
+export const uploadSchema = z.strictObject({
+  title: z.string().trim().min(1).max(120),
+  author: z.string().trim().max(120),
+  chapter: z.string().trim().min(1).max(80),
+  text: z.string().min(chapterLength.min).max(chapterLength.max),
+});
+export type UploadRequest = z.infer<typeof uploadSchema>;
+
 const id = z.string().min(1).max(60);
 const empty = z.strictObject({});
 const base = { version: z.number().int().min(0).max(2147483646) };

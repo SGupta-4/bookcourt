@@ -11,7 +11,7 @@ import {
 
 const schema = z.strictObject({
   version: z.number().int().min(0),
-  claimId: z.literal("attack"),
+  claimId: z.string().max(60),
   text: z.string().trim().min(1).max(400),
 });
 
@@ -23,7 +23,11 @@ export async function POST(request: Request, context: TrialContext) {
 
   const snapshot = project((await readTrial(id)) ?? initial(id));
   if (body.data.version !== snapshot.version) return reply(snapshot, 409);
-  if (snapshot.challenge?.id !== body.data.claimId) return reply(snapshot, 422);
+  const { challenge, readings } = snapshot;
+  if (challenge?.id !== body.data.claimId) return reply(snapshot, 422);
   if (!(await allowModelRequest())) return reply({ reason: null }, 429);
-  return reply({ reason: await interpret(body.data.text) });
+  const evidence = readings.find((p) => p.id === challenge.source)!.text;
+  return reply({
+    reason: await interpret(body.data.text, challenge, evidence),
+  });
 }

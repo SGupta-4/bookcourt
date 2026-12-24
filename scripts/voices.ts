@@ -1,11 +1,18 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { argumentsByCase, later, testimony } from "../lib/server/engine";
+import {
+  argumentsByCase,
+  initial,
+  later,
+  project,
+  testimony,
+  transition,
+} from "../lib/server/engine";
 import { caseIds } from "../lib/shared/contracts";
 import { interpret } from "../lib/server/sarvam";
 
-const personas = {
+const personas: Record<string, string> = {
   Prosecution: "simran_en_narration",
   Defense: "shubh_en_audiobook",
   Victor: "rustom_en_suspense",
@@ -15,8 +22,14 @@ async function run() {
   const dry = process.argv.includes("--dry-run");
   if (!dry && !key) throw Error("Set SARVAM_API_KEY or use --dry-run");
   if (!dry) {
+    const read = { type: "MARK_READ", version: 0, payload: {} } as const;
+    const { challenge, readings } = project(
+      transition(initial("bedside"), read)!,
+    );
     const result = await interpret(
       "Haath badhaya tha. Attack karne ka proof kahan hai?",
+      challenge!,
+      readings.find((p) => p.id === challenge!.source)!.text,
     );
     if (!result) throw Error("No classification returned. Check API access.");
     console.log("Objection classified as", result);

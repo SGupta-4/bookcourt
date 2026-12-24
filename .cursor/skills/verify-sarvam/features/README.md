@@ -1,6 +1,6 @@
 # BookCourt verification map
 
-Run [trial checks](trials.md) for changes to the application. Run [match checks](two-player.md) for the two-player mode.
+Run [trial checks](trials.md) for changes to the application. Run [match checks](two-player.md) for the two-player mode and [upload checks](uploads.md) for readers' own books.
 
 Run the [doctor](../SKILL.md#doctor) from the project root before either
 journey. The same drive command covers both paths in a fresh Chrome profile.

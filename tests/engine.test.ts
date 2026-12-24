@@ -8,6 +8,7 @@ import {
 } from "@/lib/shared/contracts";
 import { resolve } from "@/lib/server/scope";
 import { interpret } from "@/lib/server/sarvam";
+import { check, split, type Upload } from "@/lib/server/upload";
 import { argue, judge } from "@/lib/server/match";
 
 // Faked model calls must not use up the real daily limit.
@@ -239,6 +240,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+const { challenge, readings } = project(hearing);
+const gesture = [
+  challenge!,
+  readings.find((p) => p.id === challenge!.source)!.text,
+] as const;
 test("only approved Sarvam classifications reach the reader", async () => {
   vi.stubEnv("SARVAM_API_KEY", "fixture");
   for (const [content, expected] of [
@@ -253,14 +259,14 @@ test("only approved Sarvam classifications reach the reader", async () => {
         Response.json({ choices: [{ message: { content } }] }),
       );
     vi.stubGlobal("fetch", mock);
-    expect(await interpret("Attack ka proof?")).toBe(expected);
+    expect(await interpret("Attack ka proof?", ...gesture)).toBe(expected);
     expect(mock.mock.calls[0][1].body).not.toMatch(/cottagers|firewood/);
   }
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(new Response(null, { status: 429 })),
   );
-  expect(await interpret("hi")).toBeNull();
+  expect(await interpret("hi", ...gesture)).toBeNull();
 });
 test("two votes out of three decide a match, whoever casts them", () => {
   const vote = (choice: string) => ({ choice, reason: "Because." });
@@ -343,4 +349,102 @@ test("match turns reject later evidence and missing arguments", () => {
     { type: "ARGUE", side: "Judge" },
   ])
     expect(matchSchema.safeParse(body).success).toBe(false);
+});
+
+const pages = [
+  "Anna waited by the gate for an hour. Nobody came along the road.",
+  "Then a lamp moved. “Perhaps he has come to rob us,” Anna said. She ran.",
+];
+const written = {
+  sentence: '"Perhaps he has come to rob us," Anna said.',
+  other: 1,
+  word: "perhaps",
+  witness: "Anna",
+  question: "Had the man come to rob them?",
+  claim: "He came at night to rob the house.",
+  doubt: "Nobody saw him take anything.",
+  context: "Anna waits by the gate at night.",
+  analysis: "Anna saw a lamp. The robbery was her guess.",
+  ifYes: "A lamp is not proof of a robbery.",
+  ifNo: "Anna was there, and she was afraid.",
+};
+test("a generated case is accepted only if it quotes the chapter", () => {
+  const reply = (change: object) =>
+    check("Here it is: " + JSON.stringify({ ...written, ...change }), pages);
+  // The stored quotation keeps the book's own punctuation.
+  expect(reply({})).toMatchObject({
+    sentence: "“Perhaps he has come to rob us,” Anna said.",
+    source: "B",
+    passages: pages,
+  });
+  const unsure = "Perhaps he seemed lost, she thought.";
+  const twice = { ...written, sentence: unsure };
+  expect(check(JSON.stringify(twice), [pages[0], unsure])).toBeNull();
+  for (const bad of [
+    { sentence: "Perhaps he has come to kill us." },
+    { word: "maybe" },
+    { word: "..." },
+    { other: 2 },
+    { other: 3 },
+    { other: 0 },
+    { claim: "" },
+  ])
+    expect(reply(bad)).toBeNull();
+  expect(check("Sorry, I cannot help.", pages)).toBeNull();
+
+  const chapter = "One short sentence here. ".repeat(200) + "\n\nThe end.";
+  const passages = split(chapter);
+  expect(passages.join(" ")).toBe(chapter.replace(/\s+/g, " "));
+  expect(Math.max(...passages.map((p) => p.length))).toBeLessThan(700);
+});
+test("an uploaded case plays to a full score and survives a replay", () => {
+  const upload: Upload = {
+    ...check(JSON.stringify(written), pages)!,
+    title: "The Gate",
+    author: "",
+    chapter: "Chapter 2",
+  };
+  const opening: State = { ...initial("0123456789abcdef"), upload };
+  // Nothing before the hearing may reveal the arguments or the answer.
+  expect(JSON.stringify(project(opening))).not.toMatch(
+    /came at night|"perhaps"|her guess/,
+  );
+  const heard = move(move(opening, "PIN", { id: "B" }), "MARK_READ");
+  expect(
+    transition(heard, {
+      type: "WITNESS",
+      version: heard.version,
+      payload: { question: 1 },
+    }),
+  ).toBeNull();
+  expect(
+    project(move(heard, "WITNESS", { question: 0 })).witness,
+  ).toMatchObject({ speaker: "Anna", source: "B" });
+  const doubt = project(heard).challenge!.words.find((w) =>
+    w.text.includes("Perhaps"),
+  )!;
+  const objected = move(heard, "OBJECT", {
+    span: doubt.id,
+    reason: "inferred_intent",
+  });
+  expect(project(objected).response).toEqual({
+    success: true,
+    message: written.analysis,
+    source: "B",
+  });
+  const end = move(move(objected, "PROCEED"), "RULE", {
+    ...rule,
+    choice: "Uncertain",
+  });
+  const result = project(end);
+  expect(result).toMatchObject({
+    phase: "result",
+    title: "The Gate",
+    counter: written.ifNo,
+  });
+  expect(result.score!.every((row) => row.earned === row.max)).toBe(true);
+  expect(move(end, "RESTART")).toEqual({
+    ...opening,
+    version: end.version + 1,
+  });
 });
