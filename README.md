@@ -23,6 +23,17 @@ Open **Browse cases** and choose **Two players**. Each player picks prosecution 
 
 Judges choose between the two positions argued, so three votes always produce a majority. With `SARVAM_API_KEY` set, Sarvam 105B writes the AI turns. Without it, or if a request fails, AI lawyers use the scripted arguments and the AI judge compares each argument's wording with the passage it cites. The result labels these turns.
 
+## Add your own book
+
+Choose **Browse cases**, then pick a PDF, EPUB or TXT file under **Your books**. Choose a chapter and select **Create case**. Sarvam 105B writes a question, both arguments and the feedback, which usually takes 15 to 40 seconds. The case then plays like Case 002: find the word that shows the witness is guessing, object and give a ruling.
+
+- **Reading the file:** the browser extracts the text, and the file is never uploaded. Only the chosen chapter's text goes to the server and Sarvam. The server saves the case and its two passages, not the chapter. To play another chapter, choose the file again.
+- **Checks:** the server refuses a case unless its quotation appears word for word in the chapter. The arguments and feedback are AI-written and can be wrong.
+- **Limits:** chapters over 12,000 characters are split into parts. Scanned PDFs without text and copy-protected EPUBs cannot be read.
+- **Privacy:** cases are private to one browser and expire after 90 days of inactivity. To delete one, open it and choose **Saved progress**.
+
+This needs `SARVAM_API_KEY` and either Neon or a single local server. The form is hidden in the stateless preview and in any Vercel deployment without `DATABASE_URL`.
+
 ## Run locally
 
 Use Node.js 22.12 or newer and npm. Run these commands from the repository root.
@@ -32,7 +43,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Both cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. Use this mode with a single local server.
+Open [localhost:3000](http://localhost:3000). Both Frankenstein cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. Use this mode with a single local server.
 
 ## Run the checks
 
@@ -70,6 +81,8 @@ Join codes need storage that both players can reach. They work with Neon or with
 
 In a solo trial, the lawyers' arguments and replies are scripted. The witness quotes the edition. When the reader asks for a suggestion, the server sends only the current claim, the permitted excerpt and the typed objection to Sarvam 105B. If the response passes validation, the app suggests its reason to the reader. Only the reader's selected word and confirmed reason decide the objection.
 
+When a reader adds a book, the server sends the title, author and chosen chapter to Sarvam 105B.
+
 In a two-player match, the server sends the opening excerpts and both sides' arguments to Sarvam 105B. It never sends human judges' votes.
 
 Without `SARVAM_API_KEY`, suggestions use a small keyword list. If the service fails, readers can still choose a reason themselves. To enable live suggestions, set the key in the server environment. Each reader can make 10 requests a minute. The whole site stops calling Sarvam after 500 requests in 24 hours and uses the built-in fallbacks until the window resets. Change `SITE_MODEL_REQUESTS_PER_DAY` in [session.ts](lib/server/session.ts) to adjust this.
@@ -78,6 +91,6 @@ Run `npm run voices -- --dry-run` to list clips. To generate them, export the ke
 
 ## Scope
 
-Only the two Frankenstein cases are playable. The schedule tests cover additional reading arrangements. Full-book reading, multiple titles, voice input, revision migration and reader pilot results are pending.
+Frankenstein has two edited cases. Uploaded books play alone, with one hearing per case and no audio. The schedule tests cover additional reading arrangements. Full-book reading, more edited titles, voice input, revision migration and reader pilot results are pending.
 
 Created in [T3 Code](https://t3.codes).

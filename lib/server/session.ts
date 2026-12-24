@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -14,12 +15,17 @@ import { neon } from "@neondatabase/serverless";
 import { cookies } from "next/headers";
 import { clearPreview, readPreview, savePreview } from "./preview";
 import { initial, type State } from "@/lib/server/engine";
-import { caseIds, type CaseId } from "@/lib/shared/contracts";
+import { caseIds, uploadId } from "@/lib/shared/contracts";
 import type { Room } from "./room";
+import type { Upload } from "./upload";
 
 const COOKIE = "bookcourt";
 const BOOK = "frankenstein";
 const EDITION = "pg84";
+const UPLOADS = "uploads";
+/** The book and edition columns for a case. Uploads have one edition: the reader's file. */
+const shelf = (id: string) =>
+  uploadId.test(id) ? [UPLOADS, "1"] : [BOOK, EDITION];
 // shortcut: only one revision exists, so loads ignore case_revision. Compare it once a second one ships.
 const REVISION = "1";
 const TTL_SECONDS = 90 * 24 * 60 * 60;
@@ -63,14 +69,15 @@ export async function readerKey() {
 }
 
 /** Reads this reader's trial without creating or renewing it, so it is safe in Server Components. */
-export async function readTrial(id: CaseId): Promise<State | null> {
+export async function readTrial(id: string): Promise<State | null> {
+  const [book, edition] = shelf(id);
   const key = await readerKey();
   if (!key) return null;
   if (preview) return readPreview(key, id);
   if (!sql) return readLocal<LocalTrial>(localFile(key, id))?.state ?? null;
   const [row] = await sql`
     SELECT state FROM trial_progress
-    WHERE reader_key = ${key} AND book_id = ${BOOK} AND edition_id = ${EDITION} AND case_id = ${id}
+    WHERE reader_key = ${key} AND book_id = ${book} AND edition_id = ${edition} AND case_id = ${id}
       AND expires_at > now()`;
   return row ? (row.state as State) : null;
 }
@@ -91,10 +98,11 @@ export async function ensureReader() {
 
 /** Starts or resumes this reader's trial and renews the cookie and the stored expiry. */
 export async function openTrial(
-  id: CaseId,
+  id: string,
+  fresh = initial(id),
 ): Promise<{ key: string; state: State }> {
+  const [book, edition] = shelf(id);
   const key = await ensureReader();
-  const fresh = initial(id);
   if (preview) {
     const state = (await readPreview(key, id)) ?? fresh;
     await savePreview(key, state, TTL_SECONDS);
@@ -112,7 +120,7 @@ export async function openTrial(
       INSERT INTO trial_progress
         (reader_key, book_id, edition_id, case_id, case_revision, version, state, expires_at)
       VALUES
-        (${key}, ${BOOK}, ${EDITION}, ${id}, ${REVISION}, ${fresh.version},
+        (${key}, ${book}, ${edition}, ${id}, ${REVISION}, ${fresh.version},
          ${JSON.stringify(fresh)}::jsonb, ${new Date(expiry()).toISOString()})
       ON CONFLICT (reader_key, book_id, edition_id, case_id)
         DO UPDATE SET expires_at = EXCLUDED.expires_at
@@ -124,10 +132,11 @@ export async function openTrial(
 /** Commits `next` only if the stored version is still `expected`. Returns false when it is stale. */
 export async function saveTrial(
   key: string,
-  id: CaseId,
+  id: string,
   expected: number,
   next: State,
 ) {
+  const [book, edition] = shelf(id);
   if (preview) {
     await savePreview(key, next, TTL_SECONDS);
     return true;
@@ -142,20 +151,21 @@ export async function saveTrial(
     UPDATE trial_progress
     SET version = ${next.version}, state = ${JSON.stringify(next)}::jsonb,
       expires_at = ${new Date(expiry()).toISOString()}
-    WHERE reader_key = ${key} AND book_id = ${BOOK} AND edition_id = ${EDITION} AND case_id = ${id}
+    WHERE reader_key = ${key} AND book_id = ${book} AND edition_id = ${edition} AND case_id = ${id}
       AND version = ${expected}
     RETURNING version`;
   return rows.length === 1;
 }
 
-export async function deleteTrial(id: CaseId) {
+export async function deleteTrial(id: string) {
   if (preview) return clearPreview(id);
+  const [book, edition] = shelf(id);
   const key = await readerKey();
   if (!key) return;
   if (!sql) return rmSync(localFile(key, id), { force: true });
   await sql`
     DELETE FROM trial_progress
-    WHERE reader_key = ${key} AND book_id = ${BOOK} AND edition_id = ${EDITION} AND case_id = ${id}`;
+    WHERE reader_key = ${key} AND book_id = ${book} AND edition_id = ${edition} AND case_id = ${id}`;
 }
 
 const ROOM_TTL_SECONDS = 24 * 60 * 60;
@@ -164,6 +174,40 @@ type LocalRoom = { expires: number; state: Room };
 
 /** Two devices need one shared store. Preview cookies and per-instance Vercel files are not shared. */
 export const roomsAvailable = Boolean(sql) || (!preview && !process.env.VERCEL);
+
+/** Uploads need the same store, because they do not fit in a cookie, and a model to write the case. */
+export const uploadsAvailable =
+  roomsAvailable && Boolean(process.env.SARVAM_API_KEY);
+
+/** Stores a generated case as a new trial for this reader and returns its ID. */
+export async function createUpload(upload: Upload) {
+  const id = randomBytes(8).toString("hex");
+  await openTrial(id, { ...initial(id), upload });
+  return id;
+}
+
+/** Lists the cases from this reader's own books, most recently played first. */
+export async function readUploads(): Promise<State[]> {
+  const key = await readerKey();
+  if (!key || !roomsAvailable) return [];
+  if (sql) {
+    const rows = await sql`
+      SELECT state FROM trial_progress
+      WHERE reader_key = ${key} AND book_id = ${UPLOADS} AND expires_at > now()
+      ORDER BY expires_at DESC`;
+    return rows.map((row) => row.state as State);
+  }
+  if (!existsSync(localDir)) return [];
+  return readdirSync(localDir)
+    .filter(
+      (file) =>
+        file.startsWith(key + ".") &&
+        uploadId.test(file.slice(key.length + 1, -".json".length)),
+    )
+    .flatMap((file) => readLocal<LocalTrial>(join(localDir, file)) ?? [])
+    .sort((a, b) => b.expires - a.expires)
+    .map((row) => row.state);
+}
 
 /** Stores a new match. Returns false when its code is already in use. */
 export async function createRoom(room: Room) {
@@ -271,12 +315,14 @@ export function sameOrigin(request: Request) {
   );
 }
 
-/** Resolves the published case for a same-origin mutation, or the error response to return. */
+/** Resolves a published case, or this reader's upload, for a same-origin mutation. Otherwise returns the error response. */
 export async function resolveCase(request: Request, { params }: TrialContext) {
   if (!sameOrigin(request))
     return reply({ error: "Cross-origin request refused" }, 403);
   const { bookId, caseId } = await params;
-  const id =
-    bookId === BOOK && caseIds.find((published) => published === caseId);
-  return id || reply({ error: "Unknown case" }, 404);
+  const known =
+    bookId === UPLOADS
+      ? uploadId.test(caseId) && (await readTrial(caseId))
+      : bookId === BOOK && caseIds.some((published) => published === caseId);
+  return known ? caseId : reply({ error: "Unknown case" }, 404);
 }

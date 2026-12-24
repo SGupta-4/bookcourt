@@ -15,7 +15,12 @@ import {
   FileText,
 } from "lucide-react";
 import type { Controls } from "./Trial";
-import type { Line, Question, Reason } from "@/lib/shared/contracts";
+import {
+  sides,
+  type Line,
+  type Question,
+  type Reason,
+} from "@/lib/shared/contracts";
 
 export function Choices({
   question,
@@ -47,6 +52,7 @@ export function Choices({
 function Speech({ line, controls }: { line: Line; controls: Controls }) {
   const [sound, play] = useState<"idle" | "playing" | "unavailable">("idle");
   const audio = useRef<HTMLAudioElement>(null);
+  const witness = !sides.some((side) => side === line.speaker);
   useEffect(() => {
     const a = audio.current;
     return () => a?.pause();
@@ -54,15 +60,11 @@ function Speech({ line, controls }: { line: Line; controls: Controls }) {
   return (
     <section className="speech">
       <div className="speaker">
-        {line.speaker === "Victor" ? <UserRound /> : <Scale />}
+        {witness ? <UserRound /> : <Scale />}
         {line.speaker}
-        <small>
-          {line.speaker === "Victor" ? "Witness · Verbatim" : "Argument"}
-        </small>
+        <small>{witness ? "Witness · Verbatim" : "Argument"}</small>
       </div>
-      <blockquote>
-        {line.speaker === "Victor" ? "“" + line.text + "”" : line.text}
-      </blockquote>
+      <blockquote>{witness ? "“" + line.text + "”" : line.text}</blockquote>
       <div className="speech-foot">
         <button
           className="text-button"
@@ -86,10 +88,8 @@ function Speech({ line, controls }: { line: Line; controls: Controls }) {
               }
               document.querySelectorAll("audio").forEach((a) => a.pause());
               el.src =
-                "/api/trials/frankenstein/" +
-                controls.view.caseId +
-                "/audio/" +
-                line.id;
+                `/api/trials/${controls.view.bookId}/${controls.view.caseId}` +
+                `/audio/${line.id}`;
               try {
                 await el.play();
                 play("playing");
@@ -134,7 +134,7 @@ function Objection({
   draft,
   update,
 }: ChallengeControls) {
-  const { labels, live } = v.challenge!;
+  const { labels, live, source } = v.challenge!;
   const { span, reason, text } = draft;
   const [status, say] = useState("");
   const [loading, wait] = useState(false);
@@ -146,22 +146,16 @@ function Objection({
     wait(true);
     say("");
     try {
-      const res = await fetch(
-        "/api/trials/frankenstein/" + v.caseId + "/interpret",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            version: v.version,
-            claimId: v.challenge!.id,
-            text,
-          }),
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(4500),
-          ]),
-        },
-      );
+      const res = await fetch(`/api/trials/${v.bookId}/${v.caseId}/interpret`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          version: v.version,
+          claimId: v.challenge!.id,
+          text,
+        }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4500)]),
+      });
       const reply = await res.json();
       if (!reply.reason) throw Error();
       if (controller.signal.aborted) return;
@@ -179,7 +173,9 @@ function Objection({
   return (
     <section className="objection">
       <h3>Challenge the defense</h3>
-      <p>Which word casts doubt on the claim? Select it in Victor’s account.</p>
+      <p>
+        Which word casts doubt on the claim? Select it in the witness’s words.
+      </p>
       <div className="words">
         {v.challenge!.words.map((w) => (
           <button
@@ -192,9 +188,9 @@ function Objection({
           </button>
         ))}
       </div>
-      <button className="text-button" onClick={() => open("E5B")}>
+      <button className="text-button" onClick={() => open(source)}>
         <BookOpen />
-        Full passage · E5B
+        Full passage · {source}
       </button>
       <label htmlFor="objection">
         Explain in English, Hindi or Hinglish (optional)
@@ -327,9 +323,12 @@ export function Hearing(c: ChallengeControls) {
           <div className="sustained" role="status">
             <strong>Objection sustained</strong>
             <blockquote>{v.response.message}</blockquote>
-            <button className="text-button" onClick={() => c.open("E5B")}>
+            <button
+              className="text-button"
+              onClick={() => c.open(v.response!.source)}
+            >
               <BookOpen />
-              Source · E5B
+              Source · {v.response.source}
             </button>
           </div>
         )}
@@ -412,8 +411,7 @@ export function Ruling({
           onClick={() => send({ type: "PIN", payload: { id: p.id } })}
         >
           <span>
-            {v.pins.includes(p.id) ? <Check /> : <Pin />} Chapter {p.chapter} ·{" "}
-            {p.id}
+            {v.pins.includes(p.id) ? <Check /> : <Pin />} {p.chapter} · {p.id}
           </span>
           {p.text}
         </button>

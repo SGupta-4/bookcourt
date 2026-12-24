@@ -6,11 +6,14 @@ import {
   resolveCase,
   type TrialContext,
 } from "@/lib/server/session";
-import { matchSchema } from "@/lib/shared/contracts";
+import { caseIds, matchSchema } from "@/lib/shared/contracts";
 
 export async function POST(request: Request, context: TrialContext) {
-  const id = await resolveCase(request, context);
-  if (id instanceof Response) return id;
+  const known = await resolveCase(request, context);
+  if (known instanceof Response) return known;
+  // Uploaded books have no two-player match.
+  const id = caseIds.find((c) => c === known);
+  if (!id) return reply({ error: "Unknown case" }, 404);
   const body = matchSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return reply({ error: "Invalid turn" }, 400);
 

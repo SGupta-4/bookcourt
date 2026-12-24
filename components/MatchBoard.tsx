@@ -115,7 +115,7 @@ export function MatchShell({
       <article ref={panel} tabIndex={-1} className="paper trial">
         {error && <div role="alert">{error}</div>}
         <div className="kicker">
-          Opening scene · Chapter {match.readings[0].chapter}
+          Opening scene · {match.readings[0].chapter}
         </div>
         {children}
       </article>
@@ -268,8 +268,7 @@ export function MatchBoard({
             onClick={() => setDraft({ ...draft, pick: p.id })}
           >
             <span>
-              {draft.pick === p.id ? <Check /> : <Pin />} Chapter {p.chapter} ·{" "}
-              {p.id}
+              {draft.pick === p.id ? <Check /> : <Pin />} {p.chapter} · {p.id}
             </span>
             {p.text}
           </button>
@@ -289,7 +288,7 @@ export function MatchBoard({
       {readings.map((p) => (
         <div className="exhibit" key={p.id}>
           <div className="kicker">
-            Chapter {p.chapter} · {p.id}
+            {p.chapter} · {p.id}
           </div>
           <blockquote>{p.text}</blockquote>
         </div>

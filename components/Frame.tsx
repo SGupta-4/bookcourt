@@ -11,7 +11,6 @@ import {
   Users,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { CaseId } from "@/lib/shared/contracts";
 export function Modal({
   title,
   children,
@@ -134,15 +133,18 @@ export function JoinForm() {
   );
 }
 export function CaseLink({
+  bookId,
   id,
   version,
   complete,
 }: {
-  id: CaseId;
+  bookId: string;
+  id: string;
   version: number;
   complete: boolean;
 }) {
-  const href = "/books/frankenstein/" + id;
+  const path = `${bookId}/${id}`;
+  const href = "/books/" + path;
   const [failure, setFailure] = useState(false);
   return (
     <div>
@@ -156,18 +158,15 @@ export function CaseLink({
               )
                 return;
               try {
-                const res = await fetch(
-                  "/api/trials/frankenstein/" + id + "/action",
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      type: "RESTART",
-                      payload: {},
-                      version,
-                    }),
-                  },
-                );
+                const res = await fetch("/api/trials/" + path + "/action", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    type: "RESTART",
+                    payload: {},
+                    version,
+                  }),
+                });
                 if (res.ok || res.status === 409) {
                   location.assign(href);
                   return;
@@ -187,9 +186,11 @@ export function CaseLink({
           {version ? "Resume" : "Start"} <ArrowRight />
         </a>
       )}
-      <a className="minor" href={href + "/versus"}>
-        Two players
-      </a>
+      {bookId !== "uploads" && (
+        <a className="minor" href={href + "/versus"}>
+          Two players
+        </a>
+      )}
       {failure && <p role="alert">Could not restart. Try again.</p>}
     </div>
   );
