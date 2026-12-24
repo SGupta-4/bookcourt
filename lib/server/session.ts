@@ -1,0 +1,282 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { neon } from "@neondatabase/serverless";
+import { cookies } from "next/headers";
+import { clearPreview, readPreview, savePreview } from "./preview";
+import { initial, type State } from "@/lib/server/engine";
+import { caseIds, type CaseId } from "@/lib/shared/contracts";
+import type { Room } from "./room";
+
+const COOKIE = "bookcourt";
+const BOOK = "frankenstein";
+const EDITION = "pg84";
+// shortcut: only one revision exists, so loads ignore case_revision. Compare it once a second one ships.
+const REVISION = "1";
+const TTL_SECONDS = 90 * 24 * 60 * 60;
+const MODEL_REQUESTS_PER_MINUTE = 10;
+const SITE_MODEL_REQUESTS_PER_DAY = 500;
+
+const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
+const preview = !sql && Boolean(process.env.BOOKCOURT_PREVIEW_KEY);
+
+// shortcut: without DATABASE_URL, progress lives in files and is safe for one Node process only.
+// On Vercel those files are per-instance and temporary, so a reader can be sent back to the start.
+// Set DATABASE_URL before relying on resume there.
+const localDir = join(
+  process.env.VERCEL ? tmpdir() : process.cwd(),
+  ".bookcourt",
+);
+const localFile = (key: string, name: string) =>
+  join(localDir, `${key}.${name}.json`);
+
+// Synchronous on purpose: a read, version check and write cannot interleave with another request.
+function readLocal<T extends { expires: number }>(file: string): T | null {
+  if (!existsSync(file)) return null;
+  const row = JSON.parse(readFileSync(file, "utf8")) as T;
+  return row.expires > Date.now() ? row : null;
+}
+
+function writeLocal<T extends { expires: number }>(file: string, row: T) {
+  mkdirSync(localDir, { recursive: true });
+  writeFileSync(`${file}.tmp`, JSON.stringify(row));
+  renameSync(`${file}.tmp`, file);
+}
+
+type LocalTrial = { expires: number; state: State };
+const expiry = () => Date.now() + TTL_SECONDS * 1000;
+const hash = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+
+export async function readerKey() {
+  const token = (await cookies()).get(COOKIE)?.value;
+  return token ? hash(token) : null;
+}
+
+/** Reads this reader's trial without creating or renewing it, so it is safe in Server Components. */
+export async function readTrial(id: CaseId): Promise<State | null> {
+  const key = await readerKey();
+  if (!key) return null;
+  if (preview) return readPreview(key, id);
+  if (!sql) return readLocal<LocalTrial>(localFile(key, id))?.state ?? null;
+  const [row] = await sql`
+    SELECT state FROM trial_progress
+    WHERE reader_key = ${key} AND book_id = ${BOOK} AND edition_id = ${EDITION} AND case_id = ${id}
+      AND expires_at > now()`;
+  return row ? (row.state as State) : null;
+}
+
+/** Gives this reader an anonymous cookie, or renews it, and returns their key. */
+export async function ensureReader() {
+  const jar = await cookies();
+  const token = jar.get(COOKIE)?.value || randomBytes(32).toString("base64url");
+  jar.set(COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: TTL_SECONDS,
+  });
+  return hash(token);
+}
+
+/** Starts or resumes this reader's trial and renews the cookie and the stored expiry. */
+export async function openTrial(
+  id: CaseId,
+): Promise<{ key: string; state: State }> {
+  const key = await ensureReader();
+  const fresh = initial(id);
+  if (preview) {
+    const state = (await readPreview(key, id)) ?? fresh;
+    await savePreview(key, state, TTL_SECONDS);
+    return { key, state };
+  }
+  if (!sql) {
+    const file = localFile(key, id);
+    const state = readLocal<LocalTrial>(file)?.state ?? fresh;
+    writeLocal<LocalTrial>(file, { expires: expiry(), state });
+    return { key, state };
+  }
+  const [, rows] = await sql.transaction([
+    sql`DELETE FROM trial_progress WHERE expires_at <= now()`,
+    sql`
+      INSERT INTO trial_progress
+        (reader_key, book_id, edition_id, case_id, case_revision, version, state, expires_at)
+      VALUES
+        (${key}, ${BOOK}, ${EDITION}, ${id}, ${REVISION}, ${fresh.version},
+         ${JSON.stringify(fresh)}::jsonb, ${new Date(expiry()).toISOString()})
+      ON CONFLICT (reader_key, book_id, edition_id, case_id)
+        DO UPDATE SET expires_at = EXCLUDED.expires_at
+      RETURNING state`,
+  ]);
+  return { key, state: rows[0].state as State };
+}
+
+/** Commits `next` only if the stored version is still `expected`. Returns false when it is stale. */
+export async function saveTrial(
+  key: string,
+  id: CaseId,
+  expected: number,
+  next: State,
+) {
+  if (preview) {
+    await savePreview(key, next, TTL_SECONDS);
+    return true;
+  }
+  if (!sql) {
+    const file = localFile(key, id);
+    if (readLocal<LocalTrial>(file)?.state.version !== expected) return false;
+    writeLocal<LocalTrial>(file, { expires: expiry(), state: next });
+    return true;
+  }
+  const rows = await sql`
+    UPDATE trial_progress
+    SET version = ${next.version}, state = ${JSON.stringify(next)}::jsonb,
+      expires_at = ${new Date(expiry()).toISOString()}
+    WHERE reader_key = ${key} AND book_id = ${BOOK} AND edition_id = ${EDITION} AND case_id = ${id}
+      AND version = ${expected}
+    RETURNING version`;
+  return rows.length === 1;
+}
+
+export async function deleteTrial(id: CaseId) {
+  if (preview) return clearPreview(id);
+  const key = await readerKey();
+  if (!key) return;
+  if (!sql) return rmSync(localFile(key, id), { force: true });
+  await sql`
+    DELETE FROM trial_progress
+    WHERE reader_key = ${key} AND book_id = ${BOOK} AND edition_id = ${EDITION} AND case_id = ${id}`;
+}
+
+const ROOM_TTL_SECONDS = 24 * 60 * 60;
+const roomExpiry = () => Date.now() + ROOM_TTL_SECONDS * 1000;
+type LocalRoom = { expires: number; state: Room };
+
+/** Two devices need one shared store. Preview cookies and per-instance Vercel files are not shared. */
+export const roomsAvailable = Boolean(sql) || (!preview && !process.env.VERCEL);
+
+/** Stores a new match. Returns false when its code is already in use. */
+export async function createRoom(room: Room) {
+  if (!sql) {
+    const file = localFile(room.code, "room");
+    if (readLocal<LocalRoom>(file)) return false;
+    writeLocal<LocalRoom>(file, { expires: roomExpiry(), state: room });
+    return true;
+  }
+  const [, rows] = await sql.transaction([
+    sql`DELETE FROM match_rooms WHERE expires_at <= now()`,
+    sql`
+      INSERT INTO match_rooms (code, version, state, expires_at)
+      VALUES (${room.code}, ${room.version}, ${JSON.stringify(room)}::jsonb,
+        ${new Date(roomExpiry()).toISOString()})
+      ON CONFLICT (code) DO NOTHING
+      RETURNING code`,
+  ]);
+  return rows.length === 1;
+}
+
+/** `code` must already match codeSchema, because it names a local file. */
+export async function readRoom(code: string): Promise<Room | null> {
+  if (!roomsAvailable) return null;
+  if (!sql) return readLocal<LocalRoom>(localFile(code, "room"))?.state ?? null;
+  const [row] = await sql`
+    SELECT state FROM match_rooms WHERE code = ${code} AND expires_at > now()`;
+  return row ? (row.state as Room) : null;
+}
+
+/** Commits `next` only if the stored match is one version behind it. Returns false otherwise. */
+export async function saveRoom(next: Room) {
+  if (!sql) {
+    const file = localFile(next.code, "room");
+    if (readLocal<LocalRoom>(file)?.state.version !== next.version - 1)
+      return false;
+    writeLocal<LocalRoom>(file, { expires: roomExpiry(), state: next });
+    return true;
+  }
+  const rows = await sql`
+    UPDATE match_rooms
+    SET version = ${next.version}, state = ${JSON.stringify(next)}::jsonb,
+      expires_at = ${new Date(roomExpiry()).toISOString()}
+    WHERE code = ${next.code} AND version = ${next.version - 1}
+    RETURNING version`;
+  return rows.length === 1;
+}
+
+/** Counts one model request for `key` and returns the total since its window opened. */
+async function countModelRequest(key: string, seconds: number) {
+  const expires = Date.now() + seconds * 1000;
+  if (!sql) {
+    const file = localFile(key, "model");
+    const used = readLocal<{ expires: number; count: number }>(file);
+    const row = {
+      expires: used?.expires ?? expires,
+      count: (used?.count ?? 0) + 1,
+    };
+    writeLocal(file, row);
+    return row.count;
+  }
+  const [, rows] = await sql.transaction([
+    sql`DELETE FROM model_requests WHERE expires_at <= now()`,
+    sql`
+      INSERT INTO model_requests (reader_key, count, expires_at)
+      VALUES (${key}, 1, ${new Date(expires).toISOString()})
+      ON CONFLICT (reader_key) DO UPDATE SET count = model_requests.count + 1
+      RETURNING count`,
+  ]);
+  return rows[0].count as number;
+}
+
+/** Counts one model request against this reader's per-minute limit, shared by every model route. */
+export async function allowModelRequest(): Promise<boolean> {
+  const key = await readerKey();
+  return (
+    !!key && (await countModelRequest(key, 60)) <= MODEL_REQUESTS_PER_MINUTE
+  );
+}
+
+/** Counts one request against the whole site's daily limit, which clearing cookies cannot reset. */
+export async function allowSiteModelRequest(): Promise<boolean> {
+  return (
+    (await countModelRequest("site", 24 * 60 * 60)) <=
+    SITE_MODEL_REQUESTS_PER_DAY
+  );
+}
+
+const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
+
+export const reply = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers });
+
+export type TrialContext = {
+  params: Promise<{ bookId: string; caseId: string }>;
+};
+
+export function sameOrigin(request: Request) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  const origin = request.headers.get("origin");
+  return (
+    !origin ||
+    origin.replace(/^https?:\/\//, "") === request.headers.get("host")
+  );
+}
+
+/** Resolves the published case for a same-origin mutation, or the error response to return. */
+export async function resolveCase(request: Request, { params }: TrialContext) {
+  if (!sameOrigin(request))
+    return reply({ error: "Cross-origin request refused" }, 403);
+  const { bookId, caseId } = await params;
+  const id =
+    bookId === BOOK && caseIds.find((published) => published === caseId);
+  return id || reply({ error: "Unknown case" }, 404);
+}

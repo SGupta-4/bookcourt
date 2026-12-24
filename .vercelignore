@@ -1,0 +1,15 @@
+.bookcourt
+.scratch
+.cursor
+.env*
+tests
+test-results
+playwright-report
+*.log
+*.tsbuildinfo
+content/books/frankenstein/pg84/pg84.txt
+assets
+AGENTS.md
+.git
+.next
+node_modules
