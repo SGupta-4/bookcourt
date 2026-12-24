@@ -100,9 +100,9 @@ export function Header() {
             <div>
               <strong>Play with a friend</strong>
               <p>
-                Browse cases and pick Two players. Share one device, or send a
-                join code to play on two. Each choose lawyer or judge. AI fills
-                the empty seats.
+                Pick a case under Two players on the home page. Share one
+                device, or send a join code to play on two. Each choose lawyer
+                or judge. AI fills the empty seats.
               </p>
             </div>
           </div>

@@ -10,10 +10,10 @@ Case 001 uses selected scenes from Chapters 5 and 12. The second scene opens onl
 
 ## Play with two people
 
-Open **Browse cases** and choose **Two players**. Each player picks prosecution lawyer, defense lawyer or judge. The match covers the opening scene.
+On the home page, pick a case under **Two players**. You can also choose **Two players** next to a case under **Browse cases**. Each player picks prosecution lawyer, defense lawyer or judge. The match covers the opening scene.
 
-- **One device:** pick both roles and pass the device between turns. The match is not saved.
-- **Separate devices:** choose **Create join code** and send the code or link. The other player enters it under **Browse cases**. Each player keeps their seat after a refresh in the same browser. A match expires a day after its last move.
+- **One device:** choose **Share one device**, pick both roles and pass the device between turns. The match is not saved.
+- **Separate devices:** choose **Create join code** and send the code or link. The other player enters it on the home page or under **Browse cases**. Each player keeps their seat after a refresh in the same browser. A match expires a day after its last move.
 
 | Roles | AI plays | Verdict |
 | --- | --- | --- |

@@ -13,6 +13,7 @@ import {
   type Vote,
 } from "@/lib/shared/contracts";
 import { JoinForm } from "./Frame";
+import { invite } from "./NewMatch";
 import {
   MatchBoard,
   MatchShell,
@@ -79,14 +80,11 @@ export default function Match({
       setBusy(false);
     }
   }
-  async function invite() {
+  async function createCode() {
     setBusy(true);
     fail("");
     try {
-      const { code } = await post<{ code: string }>("/api/rooms", {
-        caseId: match.caseId,
-      });
-      location.assign("/rooms?code=" + code);
+      await invite(match.caseId);
     } catch {
       fail("Could not create a join code. Try again.");
       setBusy(false);
@@ -166,7 +164,11 @@ export default function Match({
                 Create a code and send it to the other player. You each pick
                 your own role.
               </p>
-              <button className="secondary" disabled={busy} onClick={invite}>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={createCode}
+              >
                 Create join code
               </button>
               <JoinForm />
