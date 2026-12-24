@@ -1,0 +1,201 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const api = "/api/trials/frankenstein/abandonment";
+const choose = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).click();
+async function challenge(page: Page) {
+  const passage = page
+    .getByRole("article")
+    .getByRole("button", { name: /I started from my sleep/ });
+  await passage.click();
+  await expect(passage).toHaveAttribute("aria-pressed", "true");
+  await choose(page, "I’ve read this scene");
+  await expect(
+    page.getByText(/The creature tried to attack him/),
+  ).toBeVisible();
+  await choose(page, "Ask the witness");
+  await choose(page, "What did you see?");
+  await expect(page.getByText(/“one hand was stretched out/)).toBeVisible();
+  await choose(page, "Object");
+  await choose(page, "seemingly");
+  await page
+    .locator("#objection")
+    .fill("Haath badhaya tha. Attack karne ka proof kahan hai?");
+  await choose(page, "Suggest a reason");
+  await expect(page.getByRole("status")).toContainText(
+    /reason selected|No suggestion available/i,
+    { timeout: 9000 },
+  );
+  await choose(page, "Intent is inferred");
+  await choose(page, "Submit objection");
+  await expect(page.getByText("Objection sustained")).toBeVisible();
+  await expect(page.getByText(/Victor saw a hand/)).toBeVisible();
+  await choose(page, "Give a ruling");
+}
+
+test("phone judge challenges, pauses, recalls and revises a ruling", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const first = await page.goto("/");
+  expect(await first!.text()).not.toMatch(
+    /cottagers|firewood|An outstretched hand|creature tried to attack/i,
+  );
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await challenge(page);
+  await choose(page, "Responsible");
+  await page
+    .locator("textarea")
+    .fill("Victor abandoned a life he had just created.");
+  await choose(page, "Save provisional ruling");
+  await expect(page.getByText("Provisional ruling saved")).toBeVisible();
+  await chooseLink(page, "Pause here");
+  await chooseLink(page, "Resume");
+  await choose(page, "Read next scene");
+  await page.getByRole("button", { name: /I discovered also/ }).click();
+  await choose(page, "I’ve read this scene");
+  await choose(page, "Close exhibits for recall");
+  await expect(page.getByText("From memory")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByText(/I started from my sleep|abandoned a life/),
+  ).toHaveCount(0);
+  await choose(page, "An outstretched hand");
+  await choose(page, "Check answer");
+  await choose(page, "No");
+  await choose(page, "The creature describes helping others");
+  await choose(page, "Not responsible");
+  await page
+    .locator("textarea")
+    .fill("Victor could not have known what happened later.");
+  await choose(page, "Save final ruling");
+  await expect(page.getByText(/Reasoning score · 10 \/ 10/)).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByText("Not responsible", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Responsible", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});
+async function chooseLink(page: Page, name: string) {
+  await page.getByRole("link", { name, exact: true }).click();
+}
+test("short case has a final ruling and its own replay", async ({ page }) => {
+  await page.goto("/");
+  await choose(page, "I’ve read this scene");
+  await expect(
+    page.getByText("Hear the arguments", { exact: true }),
+  ).toBeVisible();
+  await chooseLink(page, "Browse cases");
+  await chooseLink(page, "Start");
+  await challenge(page);
+  await choose(page, "Unsupported");
+  await page.locator("textarea").fill("We cannot infer his intent.");
+  await choose(page, "Save final ruling");
+  await expect(page.getByText(/Reasoning score · 4 \/ 4/)).toBeVisible();
+  await expect(page.getByText(/Chapter 12/)).toHaveCount(0);
+  page.once("dialog", (d) => d.accept());
+  await choose(page, "Replay");
+  await expect(page.getByText("Reading 1 of 1")).toBeVisible();
+  await page.goto("/");
+  await expect(
+    page.getByText("Hear the arguments", { exact: true }),
+  ).toBeVisible();
+});
+test("rejects sealed evidence, stale writes and cross-origin actions", async ({
+  request,
+}) => {
+  const action = (type: string, payload = {}, version = 0) =>
+    request.post(api + "/action", { data: { version, type, payload } });
+  expect((await request.get(api + "/audio/care")).status()).toBe(404);
+  expect((await action("PIN", { id: "E12A" })).status()).toBe(422);
+  expect((await action("NEXT_READING", { chapter: 12 })).status()).toBe(400);
+  expect((await action("NEXT_READING")).status()).toBe(422);
+  expect((await action("MARK_READ")).status()).toBe(200);
+  expect((await action("RESTART")).status()).toBe(409);
+  const wrong = await request.post(api + "/action", {
+    headers: { Origin: "https://example.org" },
+    data: { version: 1, type: "RESTART", payload: {} },
+  });
+  expect(wrong.status()).toBe(403);
+  expect((await request.post("/api/trials/unknown/bedside")).status()).toBe(
+    404,
+  );
+  await request.delete(api);
+  const restarted = await (await request.post(api)).json();
+  expect(restarted.phase).toBe("read");
+});
+test("going back keeps pins, objection and drafts, and warns before recall help", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const heading = (name: string) =>
+    expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  const reason = page.locator("#reason");
+
+  // Close the witness and objection panels without leaving the hearing.
+  await choose(page, "I’ve read this scene");
+  await choose(page, "Ask the witness");
+  await choose(page, "What did you see?");
+  await expect(page.getByText(/“one hand was stretched out/)).toBeVisible();
+  await choose(page, "Back to arguments");
+  await expect(page.getByText(/“one hand was stretched out/)).toHaveCount(0);
+  await choose(page, "Object");
+  await choose(page, "seemingly");
+  await choose(page, "Back to reading");
+  await expect(page.getByText("Reading 1 of 2")).toBeVisible();
+
+  // An unfinished objection survives; a sustained one and the pin are saved.
+  await page
+    .getByRole("article")
+    .getByRole("button", { name: /I started from my sleep/ })
+    .click();
+  await choose(page, "I’ve read this scene");
+  await expect(
+    page.getByRole("button", { name: "seemingly", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await choose(page, "Intent is inferred");
+  await choose(page, "Submit objection");
+  await choose(page, "Give a ruling");
+  await choose(page, "Responsible");
+  await reason.fill("Victor abandoned a life.");
+  await choose(page, "Back to arguments");
+  await expect(page.getByText("Objection sustained")).toBeVisible();
+  await choose(page, "Give a ruling");
+  await expect(reason).toHaveValue("Victor abandoned a life.");
+
+  // Completed steps in the progress list go back too.
+  await choose(page, "Read the scene");
+  await choose(page, "I’ve read this scene");
+  await choose(page, "Give a ruling");
+  await expect(reason).toHaveValue("Victor abandoned a life.");
+  await choose(page, "Save provisional ruling");
+
+  await choose(page, "Read next scene");
+  await page.getByRole("button", { name: /I discovered also/ }).click();
+  await choose(page, "I’ve read this scene");
+  await choose(page, "Close exhibits for recall");
+  await choose(page, "Back to arguments");
+  await choose(page, "Stay on recall");
+  await heading("From memory");
+  await expect(page.getByText("Assisted recall")).toHaveCount(0);
+  await choose(page, "Back to arguments");
+  await choose(page, "Go back with help");
+  await heading("Hear the arguments");
+  await choose(page, "Close exhibits for recall");
+  await expect(page.getByText("Assisted recall")).toBeVisible();
+  await choose(page, "An outstretched hand");
+  await choose(page, "Check answer");
+  // Once answered, going back does not ask the recall question again.
+  await choose(page, "Back to arguments");
+  await choose(page, "Give a ruling");
+  await heading("Final ruling");
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});

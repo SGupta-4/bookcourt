@@ -1,5 +1,83 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# sarvam_hackethon
+# BookCourt
+
+[Play the Frankenstein preview](https://bookcourt-preview.vercel.app) or [browse cases](https://bookcourt-preview.vercel.app/books/frankenstein).
+
+The defense says the creature tried to attack Victor. Which word in Mary Shelley's account makes that claim uncertain? Read the passage, question the witness, object and give a ruling.
+
+Case 001 uses selected scenes from Chapters 5 and 12. The second scene opens only after a provisional ruling and an explicit choice to continue. Case 002 ends at the bedside. Within a hearing, readers can go back to the reading or the arguments. Going back before answering the recall question counts as assisted recall. Scores reward evidence and reasoning. Either verdict can earn full credit.
+
+## Play with two people
+
+Open **Browse cases** and choose **Two players**. Each player picks prosecution lawyer, defense lawyer or judge. The match covers the opening scene.
+
+- **One device:** pick both roles and pass the device between turns. The match is not saved.
+- **Separate devices:** choose **Create join code** and send the code or link. The other player enters it under **Browse cases**. Each player keeps their seat after a refresh in the same browser. A match expires a day after its last move.
+
+| Roles | AI plays | Verdict |
+| --- | --- | --- |
+| Two lawyers | Judge | AI judge |
+| Two judges | Both lawyers and a third judge | Majority of three votes |
+| One of each | The other lawyer | The human judge |
+
+Judges choose between the two positions argued, so three votes always produce a majority. With `SARVAM_API_KEY` set, Sarvam 105B writes the AI turns. Without it, or if a request fails, AI lawyers use the scripted arguments and the AI judge compares each argument's wording with the passage it cites. The result labels these turns.
+
+## Run locally
+
+Use Node.js 22.12 or newer and npm. Run these commands from the repository root.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Both cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. Use this mode with a single local server.
+
+## Run the checks
+
+```sh
+npm run edition
+npm run check
+npm test
+npm run build
+npm run test:e2e
+```
+
+The browser tests use Chrome and start a development server on port 3100 if none is running. Set `TEST_URL` to run against a deployment. If that deployment has `SARVAM_API_KEY` set, use a test environment, because the tests send objection requests to Sarvam.
+
+The edition script verifies the checksum of [Project Gutenberg eBook 84](https://www.gutenberg.org/ebooks/84), indexes the four letters and 24 chapters and extracts four exhibits. See the [edition manifest](content/books/frankenstein/pg84/edition.json) for anchors and the [Gutenberg license](https://www.gutenberg.org/policy/license.html) for redistribution terms. The source copy retains its license.
+
+## Configure storage
+
+Copy the variables you need from [.env.example](.env.example) into a private environment. Keep credentials server-side.
+
+- For Neon, follow the steps below. They apply the [migrations](migrations) in order and set `DATABASE_URL`. The server hashes an anonymous cookie to look up progress. A write succeeds only if the case, reader and expected version match the stored row. Inactive trials expire after 90 days.
+- For a stateless preview, set `BOOKCOURT_PREVIEW_KEY` to a random 32-byte value encoded in hexadecimal. With no database configured, the preview stores a separate encrypted HttpOnly cookie per case. Use one tab per case. Concurrent writes can overwrite one another. Clearing browser data deletes the progress, and restoring old data brings back old progress. Use Neon for shared deployments that need atomic writes.
+
+Join codes need storage that both players can reach. They work with Neon or with a single local server. The app hides them in the stateless preview and in any Vercel deployment without `DATABASE_URL`. Production cookies require HTTPS, so two devices cannot join over plain HTTP.
+
+### Set up Neon on Vercel
+
+1. From the linked project, run `npx vercel integration add neon --environment production --no-env-pull`. If asked for a credential type, choose static. Set no variable prefix, so the name stays `DATABASE_URL`.
+2. Open the database with `npx vercel integration open neon`. In its SQL editor, run all of [001_trial_progress.sql](migrations/001_trial_progress.sql), then all of [002_match_rooms.sql](migrations/002_match_rooms.sql). Both are safe to run twice. Do this before deploying, because the app does not create its own tables.
+3. Run `npx vercel deploy --prod`. New variables only reach new deployments.
+4. Start a trial on the site, then run `SELECT case_id, version FROM trial_progress;`. A row means Neon is in use.
+
+`DATABASE_URL` takes priority over `BOOKCOURT_PREVIEW_KEY`. Trials saved in preview cookies are not copied, so those readers start again. To use Neon locally, put a connection string for a separate branch in `.env.local`. `vercel env pull` rewrites that file, so keep a copy of keys that exist only there.
+
+## Configure Sarvam
+
+In a solo trial, the lawyers' arguments and replies are scripted. The witness quotes the edition. When the reader asks for a suggestion, the server sends only the current claim, the permitted excerpt and the typed objection to Sarvam 105B. If the response passes validation, the app suggests its reason to the reader. Only the reader's selected word and confirmed reason decide the objection.
+
+In a two-player match, the server sends the opening excerpts and both sides' arguments to Sarvam 105B. It never sends human judges' votes.
+
+Without `SARVAM_API_KEY`, suggestions use a small keyword list. If the service fails, readers can still choose a reason themselves. To enable live suggestions, set the key in the server environment. Each reader can make 10 requests a minute. The whole site stops calling Sarvam after 500 requests in 24 hours and uses the built-in fallbacks until the window resets. Change `SITE_MODEL_REQUESTS_PER_DAY` in [session.ts](lib/server/session.ts) to adjust this.
+
+Run `npm run voices -- --dry-run` to list clips. To generate them, export the key in the shell and run `npm run voices`. This spends Sarvam credits on one classification and the missing or changed Bulbul v4 Flash clips. Review the voices before deploying. The script stores WAV files under `content/voices`. The API serves only lines in the current hearing. Captions work without any generated files.
+
+## Scope
+
+Only the two Frankenstein cases are playable. The schedule tests cover additional reading arrangements. Full-book reading, multiple titles, voice input, revision migration and reader pilot results are pending.
 
 Created in [T3 Code](https://t3.codes).

@@ -1,0 +1,346 @@
+import { test, expect, vi, afterEach } from "vitest";
+import { initial, project, transition, type State } from "@/lib/server/engine";
+import {
+  actionSchema,
+  majority,
+  matchSchema,
+  type Argument,
+} from "@/lib/shared/contracts";
+import { resolve } from "@/lib/server/scope";
+import { interpret } from "@/lib/server/sarvam";
+import { argue, judge } from "@/lib/server/match";
+
+// Faked model calls must not use up the real daily limit.
+vi.mock("@/lib/server/session", () => ({
+  allowSiteModelRequest: async () => true,
+}));
+
+function move(s: State, type: string, payload: object = {}) {
+  const result = transition(
+    s,
+    actionSchema.parse({ version: s.version, type, payload }),
+  );
+  if (!result) throw Error("Unexpected rejection of " + type);
+  return result;
+}
+const rule = {
+  choice: "Responsible",
+  reason: "He left his creation alone.",
+  answers: [],
+};
+const start = initial("abandonment");
+const hearing = move(move(start, "PIN", { id: "E5B" }), "MARK_READ");
+const span = project(hearing).challenge!.words.find(
+  (w) => w.text === "seemingly",
+)!.id;
+const sustained = move(hearing, "OBJECT", { span, reason: "inferred_intent" });
+const pause = move(move(sustained, "PROCEED"), "RULE", rule);
+const recall = move(
+  move(move(move(pause, "NEXT_READING"), "PIN", { id: "E12A" }), "MARK_READ"),
+  "PROCEED",
+);
+test("no future passage, reply or witness in earlier responses", () => {
+  for (const s of [start, hearing, pause])
+    expect(JSON.stringify(project(s))).not.toMatch(
+      /cottagers|firewood|E12|wood for the family/i,
+    );
+  expect(project(start).lines).toBeUndefined();
+  expect(project(hearing).witness).toBeUndefined();
+  expect(project(hearing).response).toBeUndefined();
+  expect(project(move(hearing, "WITNESS", { question: 0 })).witness?.text).toBe(
+    "one hand was stretched out, seemingly to detain me",
+  );
+  expect(project(sustained).response?.success).toBe(true);
+  expect(project(pause).phase).toBe("pause");
+  expect(project(recall).readings).toEqual([]);
+  expect(project(recall).rulings).toEqual([]);
+});
+test("unknown words, out of scope IDs, invalid actions, stale and duplicate attempts fail", () => {
+  for (const [state, type, payload] of [
+    [hearing, "OBJECT", { span: "invented", reason: "fear" }],
+    [start, "PIN", { id: "E12A" }],
+    [hearing, "NEXT_READING", {}],
+    [sustained, "OBJECT", { span, reason: "fear" }],
+    [move(hearing, "PASS"), "RULE", { ...rule, choice: "Supported" }],
+    [
+      move(recall, "RECALL", { answer: "A blow" }),
+      "RECALL",
+      { answer: "A blow" },
+    ],
+  ] as const)
+    expect(
+      transition(
+        state,
+        actionSchema.parse({ type, payload, version: state.version }),
+      ),
+    ).toBeNull();
+  expect(
+    transition(hearing, { type: "RESTART", version: 0, payload: {} }),
+  ).toBeNull();
+  expect(
+    actionSchema.safeParse({
+      type: "PIN",
+      version: 1,
+      payload: { id: "E5B", text: "fake" },
+    }).success,
+  ).toBe(false);
+});
+test("the same evidence earns the same points for opposite verdicts", () => {
+  const finish = (s: State, choice: string, answer = "An outstretched hand") =>
+    project(
+      move(move(s, "RECALL", { answer }), "RULE", {
+        ...rule,
+        choice,
+        answers: ["No", "The creature describes helping others"],
+      }),
+    ).score!;
+  const rows = finish(recall, "Responsible");
+  expect(rows).toEqual(finish(recall, "Not responsible"));
+  expect(rows.reduce((n, r) => n + r.earned, 0)).toBe(10);
+  expect(finish(move(recall, "ASSIST"), "Responsible")[3].earned).toBe(1);
+  expect(finish(recall, "Responsible", "A blow")[3].earned).toBe(0);
+});
+test("a hint reduces inference credit and a pass reveals only after ruling", () => {
+  const s = move(move(initial("bedside"), "MARK_READ"), "PIN", { id: "E5B" });
+  const hint = move(s, "OBJECT", { span, reason: "fear" });
+  expect(project(hint).response?.success).toBe(false);
+  const end = move(
+    move(hint, "OBJECT", { span, reason: "inferred_intent" }),
+    "PROCEED",
+  );
+  expect(
+    project(move(end, "RULE", { ...rule, choice: "Uncertain" })).score![2]
+      .earned,
+  ).toBe(1);
+  expect(project(move(s, "PASS")).analysis).toBeUndefined();
+});
+test("going back changes only the step, and only within the active hearing", () => {
+  const ruling = move(sustained, "PROCEED");
+  const reread = move(recall, "BACK", { to: "read" });
+  const answered = move(recall, "RECALL", { answer: "A blow" });
+  for (const [state, to] of [
+    [hearing, "read"],
+    [ruling, "read"],
+    [ruling, "hearing"],
+    [answered, "read"],
+    [answered, "hearing"],
+  ] as const)
+    expect(move(state, "BACK", { to })).toEqual({
+      ...state,
+      phase: to,
+      version: state.version + 1,
+    });
+  const result = move(answered, "RULE", {
+    ...rule,
+    answers: ["No", "The creature describes helping others"],
+  });
+  for (const [state, to] of [
+    [start, "read"],
+    [start, "hearing"],
+    [hearing, "hearing"],
+    [pause, "read"],
+    [pause, "hearing"],
+    [reread, "read"],
+    [reread, "hearing"],
+    [result, "read"],
+    [result, "hearing"],
+  ] as const)
+    expect(
+      transition(state, {
+        type: "BACK",
+        version: state.version,
+        payload: { to },
+      }),
+    ).toBeNull();
+  for (const to of ["rule", "recall", "pause", "result"])
+    expect(
+      actionSchema.safeParse({ type: "BACK", version: 1, payload: { to } })
+        .success,
+    ).toBe(false);
+});
+test("going back cannot raise the recall or inference score", () => {
+  const reload = (s: State): State => JSON.parse(JSON.stringify(s));
+  const finish = (s: State) =>
+    project(
+      move(s, "RULE", {
+        ...rule,
+        answers: ["No", "The creature describes helping others"],
+      }),
+    ).score!;
+  const forward = (s: State, to: "read" | "hearing") => {
+    const back = reload(move(s, "BACK", { to }));
+    return move(to === "read" ? move(back, "MARK_READ") : back, "PROCEED");
+  };
+  for (const to of ["read", "hearing"] as const) {
+    const again = forward(recall, to);
+    expect(project(again)).toMatchObject({ phase: "recall", assisted: true });
+    expect(project(again).recallAnswered).toBeUndefined();
+    expect(
+      finish(move(again, "RECALL", { answer: "An outstretched hand" }))[3]
+        .earned,
+    ).toBe(1);
+    for (const [answer, earned] of [
+      ["A blow", 0],
+      ["An outstretched hand", 2],
+    ] as const) {
+      const answered = move(recall, "RECALL", { answer });
+      expect(project(move(answered, "BACK", { to })).recallAnswered).toBe(true);
+      const ruling = forward(answered, to);
+      expect(ruling.phase).toBe("rule");
+      expect(finish(ruling)[3].earned).toBe(earned);
+    }
+  }
+  const hint = move(hearing, "OBJECT", { span, reason: "fear" });
+  const retry = move(
+    reload(move(move(hint, "PASS"), "BACK", { to: "hearing" })),
+    "OBJECT",
+    { span, reason: "inferred_intent" },
+  );
+  expect(retry.inference).toBe(1);
+});
+test("scope validation keeps gaps, includes letters, and rejects invalid checkpoints", () => {
+  const book = {
+    sections: ["l1", "a", "b", "c"].map((id) => ({ id })),
+    exhibits: { x: { sectionId: "a" }, y: { sectionId: "c" } },
+  };
+  const last = { id: "h2", after: "c", exhibits: ["y"] };
+  const early = { id: "h1", after: "a", exhibits: ["x"] };
+  const full = { scope: "full" as const, hearings: [last] };
+  expect(resolve(book, full).map((s) => s.id)).toEqual(["l1", "a", "b", "c"]);
+  expect(
+    resolve(book, { ...full, hearings: [early, last] }).map(
+      (s) => s.hearing?.id,
+    ),
+  ).toEqual([undefined, "h1", undefined, "h2"]);
+  const selected = {
+    scope: "selected" as const,
+    chapters: ["a", "c"],
+    hearings: [early, last],
+  };
+  expect(resolve(book, selected).map((s) => s.id)).toEqual(["a", "c"]);
+  expect(
+    resolve(book, {
+      ...selected,
+      chapters: ["a", "b", "c"],
+      hearings: [last],
+    }).map((s) => s.hearing?.id),
+  ).toEqual([undefined, undefined, "h2"]);
+  for (const bad of [
+    { chapters: ["c", "a"] },
+    { chapters: ["a", "a"] },
+    { hearings: [last, early] },
+    { hearings: [early] },
+    { hearings: [{ ...early, exhibits: ["y"] }, last] },
+  ])
+    expect(() => resolve(book, { ...selected, ...bad })).toThrow();
+  expect(() => resolve(book, { ...full, chapters: ["a"] })).toThrow();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+test("only approved Sarvam classifications reach the reader", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  for (const [content, expected] of [
+    ['{"reason":"inferred_intent","evidenceId":"E5B"}', "inferred_intent"],
+    ['{"reason":"fear","evidenceId":"E12A"}', null],
+    ['{"reason":"fear","evidenceId":"E5B","text":"invented"}', null],
+    ["oops", null],
+  ]) {
+    const mock = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ choices: [{ message: { content } }] }),
+      );
+    vi.stubGlobal("fetch", mock);
+    expect(await interpret("Attack ka proof?")).toBe(expected);
+    expect(mock.mock.calls[0][1].body).not.toMatch(/cottagers|firewood/);
+  }
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response(null, { status: 429 })),
+  );
+  expect(await interpret("hi")).toBeNull();
+});
+test("two votes out of three decide a match, whoever casts them", () => {
+  const vote = (choice: string) => ({ choice, reason: "Because." });
+  expect(majority([vote("A")])).toBe("A");
+  expect(majority(["A", "B", "B"].map(vote))).toBe("B");
+  expect(majority(["B", "A", "B"].map(vote))).toBe("B");
+  expect(majority(["A", "A", "B"].map(vote))).toBe("A");
+});
+const strong: Argument = {
+  text: "One hand was stretched out, seemingly to detain him.",
+  source: "E5B",
+};
+const weak: Argument = { text: "Trust me on this.", source: "E5B" };
+test("without a model, scripted lawyers argue and either side can win", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "");
+  expect(await argue("bedside", "Prosecution")).toMatchObject({
+    text: expect.stringContaining("Where is the proof"),
+    by: "AI lawyer · scripted",
+  });
+  // The prosecution argues the first verdict in one case and the second in the other.
+  for (const [id, args, choice] of [
+    ["abandonment", [strong, weak], "Responsible"],
+    ["abandonment", [weak, strong], "Not responsible"],
+    ["abandonment", [weak, weak], "Not responsible"],
+    ["bedside", [strong, weak], "Unsupported"],
+    ["bedside", [weak, strong], "Supported"],
+  ] as const)
+    expect(await judge(id, [...args])).toMatchObject({
+      choice,
+      by: "AI judge · word matching",
+    });
+});
+test("AI turns see only the opening scene and invalid replies fall back", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  const answer = (content: string) => {
+    const mock = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ choices: [{ message: { content } }] }),
+      );
+    vi.stubGlobal("fetch", mock);
+    return mock;
+  };
+  const mock = answer(`\n${strong.text} [E5B]`);
+  expect(await argue("abandonment", "Defense", weak)).toEqual({
+    ...strong,
+    by: "AI lawyer",
+  });
+  const sent = JSON.parse(mock.mock.calls[0][1].body);
+  expect(JSON.parse(sent.messages[1].content)).toMatchObject({
+    position: "Not responsible",
+    opposing: weak,
+  });
+  expect(mock.mock.calls[0][1].body).not.toMatch(/cottagers|firewood|E12/);
+  for (const bad of [
+    "[E5B]",
+    "E5B [E5B]",
+    strong.text,
+    strong.text + " [E12A]",
+    strong.text.repeat(20) + " [E5B]",
+  ]) {
+    answer(bad);
+    expect((await argue("abandonment", "Defense")).by).toMatch(/scripted/);
+  }
+
+  const reason = "Victor had a duty to the life he made.";
+  answer(reason + " [Responsible]");
+  expect(await judge("abandonment", [weak, strong])).toEqual({
+    choice: "Responsible",
+    reason,
+    by: "AI judge",
+  });
+  answer(reason + " [Insufficient evidence]");
+  expect((await judge("abandonment", [weak, strong])).by).toMatch(/word/);
+});
+test("match turns reject later evidence and missing arguments", () => {
+  for (const body of [
+    { type: "JUDGE", arguments: [strong] },
+    { type: "JUDGE", arguments: [strong, { ...weak, source: "E12A" }] },
+    { type: "ARGUE", side: "Judge" },
+  ])
+    expect(matchSchema.safeParse(body).success).toBe(false);
+});
