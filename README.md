@@ -25,7 +25,7 @@ Judges choose between the two positions argued, so three votes always produce a 
 
 ## Add your own book
 
-Choose **Browse cases**, then pick a PDF, EPUB or TXT file under **Your books**. Choose a chapter and select **Create case**. Sarvam 105B writes a question, both arguments and the feedback, which usually takes 15 to 40 seconds. The case then plays like Case 002: find the word that shows the witness is guessing, object and give a ruling.
+Choose **Browse cases**, then pick a PDF, EPUB or TXT file under **Your books**. Choose a chapter and select **Create case**. Sarvam 105B writes a question, both arguments and the feedback, which usually takes 20 to 45 seconds. The case then plays like Case 002: find the word that shows the witness is guessing, object and give a ruling.
 
 - **Reading the file:** the browser extracts the text, and the file is never uploaded. Only the chosen chapter's text goes to the server and Sarvam. The server saves the case and its two passages, not the chapter. To play another chapter, choose the file again.
 - **Checks:** the server refuses a case unless its quotation appears word for word in the chapter. The arguments and feedback are AI-written and can be wrong.

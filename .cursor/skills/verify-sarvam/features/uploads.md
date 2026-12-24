@@ -19,4 +19,4 @@ Choose **Browse cases**, then pick a file under **Your books**. Delete a case fr
 
 ## Gotchas
 
-The form is hidden without `SARVAM_API_KEY` or shared storage, and the browser tests then skip. A real case takes 15 to 40 seconds. Run live checks and the browser suite separately, because a busy development server exceeds the test timeouts.
+The form is hidden without `SARVAM_API_KEY` or shared storage, and the browser tests then skip. A real case takes 20 to 45 seconds. Run live checks and the browser suite separately, because a busy development server exceeds the test timeouts.

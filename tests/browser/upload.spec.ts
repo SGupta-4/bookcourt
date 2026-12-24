@@ -89,7 +89,10 @@ test("reads EPUB, PDF and TXT files in the browser and sends one chapter", async
 
   const chapters = ["Chapter 1", ...lines("Clara")];
   await choose(page, "scan_copy.pdf", pdf(chapters));
-  await expect(page.getByLabel("Title")).toHaveValue("scan copy");
+  // The first PDF loads the PDF reader, which a development server has to compile.
+  await expect(page.getByLabel("Title")).toHaveValue("scan copy", {
+    timeout: 20000,
+  });
   expect(await create()).toMatchObject({
     chapter: "Chapter 1",
     text: lines("Clara").join("\n"),

@@ -9,7 +9,7 @@ import {
 import { writeCase } from "@/lib/server/upload";
 import { uploadSchema } from "@/lib/shared/contracts";
 
-// Writing a case usually takes 20 to 40 seconds.
+// Writing a case usually takes 20 to 45 seconds.
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
