@@ -2,7 +2,7 @@
 
 # BookCourt
 
-[Play the Frankenstein preview](https://bookcourt-preview.vercel.app) or [browse cases](https://bookcourt-preview.vercel.app/books/frankenstein).
+[Play the Frankenstein preview](https://playbookcourt.vercel.app) or [browse cases](https://playbookcourt.vercel.app/books/frankenstein).
 
 The defense says the creature tried to attack Victor. Which word in Mary Shelley's account makes that claim uncertain? Read the passage, question the witness, object and give a ruling.
 
