@@ -22,10 +22,9 @@ async function challenge(page: Page) {
     .locator("#objection")
     .fill("Haath badhaya tha. Attack karne ka proof kahan hai?");
   await choose(page, "Suggest a reason");
-  await expect(page.getByRole("status")).toContainText(
-    /reason selected|No suggestion available/i,
-    { timeout: 9000 },
-  );
+  await expect(
+    page.getByText(/reason selected|No suggestion available/i),
+  ).toBeVisible({ timeout: 9000 });
   await choose(page, "Intent is inferred");
   await choose(page, "Submit objection");
   await expect(page.getByText("Objection sustained")).toBeVisible();

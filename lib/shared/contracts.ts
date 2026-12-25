@@ -27,6 +27,8 @@ export type Snapshot = {
   bookId: string;
   /** A CaseId, or an uploadId for a reader's own book. */
   caseId: string;
+  /** Sarvam is configured, for suggestions and voice. */
+  live: boolean;
   title: string;
   author: string;
   credit: string;
@@ -56,7 +58,6 @@ export type Snapshot = {
     source: string;
     words: { id: string; text: string }[];
     labels: Record<Reason, string>;
-    live: boolean;
   };
   recall?: Question;
   assisted?: boolean;

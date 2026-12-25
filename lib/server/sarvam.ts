@@ -38,6 +38,35 @@ export async function chat(
     return null;
   }
 }
+/** Returns what was said, or null without a key, over the daily limit or on any failure. */
+export async function transcribe(audio: Blob): Promise<string | null> {
+  const key = process.env.SARVAM_API_KEY;
+  if (!key) return null;
+  try {
+    if (!(await allowSiteModelRequest())) return null;
+    const form = new FormData();
+    // Browsers add codec parameters, such as audio/webm;codecs=opus. Send the plain type.
+    const type = audio.type.split(";")[0];
+    form.set("file", new Blob([audio], { type }), "speech");
+    form.set("model", "saaras:v4");
+    // Keeps the English words of Hinglish in English.
+    form.set("mode", "codemix");
+    const res = await fetch("https://api.sarvam.ai/speech-to-text", {
+      method: "POST",
+      headers: { "api-subscription-key": key },
+      signal: AbortSignal.timeout(20000),
+      cache: "no-store",
+      body: form,
+    });
+    if (!res.ok) return null;
+    return z
+      .string()
+      .parse((await res.json()).transcript)
+      .trim();
+  } catch {
+    return null;
+  }
+}
 /**
  * Asks for a short text that ends with one of `tags` in square brackets.
  * With a JSON schema the model skips its reasoning and copies the input, so this reads plain text.
