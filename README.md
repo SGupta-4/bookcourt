@@ -85,12 +85,14 @@ When a reader adds a book, the server sends the title, author and chosen chapter
 
 In a two-player match, the server sends the opening excerpts and both sides' arguments to Sarvam 105B. It never sends human judges' votes.
 
-Without `SARVAM_API_KEY`, suggestions use a small keyword list. If the service fails, readers can still choose a reason themselves. To enable live suggestions, set the key in the server environment. Each reader can make 10 requests a minute. The whole site stops calling Sarvam after 500 requests in 24 hours and uses the built-in fallbacks until the window resets. Change `SITE_MODEL_REQUESTS_PER_DAY` in [session.ts](lib/server/session.ts) to adjust this.
+Readers can choose **Speak** instead of typing an objection, a ruling, a match argument or a vote. The server sends the recording, up to 30 seconds, to Sarvam's Saaras v4 speech-to-text and does not store it. The transcript is added to the text box, where the reader can edit it before submitting. Browsers allow the microphone only over HTTPS or on localhost.
+
+Without `SARVAM_API_KEY`, the **Speak** button is hidden and suggestions use a small keyword list. If the service fails, readers can still choose a reason themselves. To enable live suggestions, set the key in the server environment. Each reader can make 10 requests a minute. The whole site stops calling Sarvam after 500 requests in 24 hours and uses the built-in fallbacks until the window resets. Change `SITE_MODEL_REQUESTS_PER_DAY` in [session.ts](lib/server/session.ts) to adjust this.
 
 Run `npm run voices -- --dry-run` to list clips. To generate them, export the key in the shell and run `npm run voices`. This spends Sarvam credits on one classification and the missing or changed Bulbul v4 Flash clips. Review the voices before deploying. The script stores WAV files under `content/voices`. The API serves only lines in the current hearing. Captions work without any generated files.
 
 ## Scope
 
-Frankenstein has two edited cases. Uploaded books play alone, with one hearing per case and no audio. The schedule tests cover additional reading arrangements. Full-book reading, more edited titles, voice input, revision migration and reader pilot results are pending.
+Frankenstein has two edited cases. Uploaded books play alone, with one hearing per case and no audio. The schedule tests cover additional reading arrangements. Full-book reading, more edited titles, revision migration and reader pilot results are pending.
 
 Created in [T3 Code](https://t3.codes).

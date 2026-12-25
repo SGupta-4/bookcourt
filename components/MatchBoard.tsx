@@ -15,6 +15,7 @@ import {
   type Side,
   type Vote,
 } from "@/lib/shared/contracts";
+import Dictate from "./Dictate";
 import { Choices } from "./Hearing";
 
 export type MatchCase = {
@@ -152,6 +153,7 @@ export function MatchBoard({
 }) {
   const { question, verdicts, readings } = match;
   const [draft, setDraft] = useState(blank);
+  const [speaking, setSpeaking] = useState(false);
   const { side, judges, waiting, done } = matchTurn(picks, args, votes);
   const player = me ? waiting.find((p) => p === me) : waiting[0];
 
@@ -177,9 +179,19 @@ export function MatchBoard({
         value={draft.text}
         onChange={(e) => setDraft({ ...draft, text: e.target.value })}
       />
+      {match.live && (
+        <Dictate
+          text={draft.text}
+          maxLength={side ? 600 : 400}
+          update={(text) => setDraft({ ...draft, text })}
+          onActive={setSpeaking}
+        />
+      )}
       <button
         className="primary"
-        disabled={busy || !draft.pick || draft.text.trim().length < 3}
+        disabled={
+          busy || speaking || !draft.pick || draft.text.trim().length < 3
+        }
         onClick={() => {
           const text = draft.text.trim();
           if (side)

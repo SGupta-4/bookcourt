@@ -15,6 +15,7 @@ import {
   FileText,
 } from "lucide-react";
 import type { Controls } from "./Trial";
+import Dictate from "./Dictate";
 import {
   sides,
   type Line,
@@ -134,10 +135,12 @@ function Objection({
   draft,
   update,
 }: ChallengeControls) {
-  const { labels, live, source } = v.challenge!;
+  const { live } = v;
+  const { labels, source } = v.challenge!;
   const { span, reason, text } = draft;
   const [status, say] = useState("");
   const [loading, wait] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   async function interpret() {
@@ -203,9 +206,18 @@ function Objection({
         disabled={loading}
         onChange={(e) => update({ ...draft, text: e.target.value })}
       />
+      {live && (
+        <Dictate
+          text={text}
+          maxLength={400}
+          disabled={loading}
+          update={(text) => update({ ...draft, text })}
+          onActive={setSpeaking}
+        />
+      )}
       <button
         className="secondary"
-        disabled={loading || !text.trim()}
+        disabled={loading || speaking || !text.trim()}
         onClick={interpret}
       >
         {loading ? "Checking…" : "Suggest a reason"}
@@ -233,7 +245,7 @@ function Objection({
       </fieldset>
       <button
         className="primary"
-        disabled={busy || loading || !span || !reason}
+        disabled={busy || loading || speaking || !span || !reason}
         onClick={() =>
           send({ type: "OBJECT", payload: { span, reason: reason! } })
         }
@@ -372,6 +384,7 @@ export function Ruling({
   update,
 }: WithDraft<{ choice: string; reason: string; answers: string[] }>) {
   const { choice, answers, reason } = draft;
+  const [speaking, setSpeaking] = useState(false);
   const ready =
     choice &&
     reason.trim().length >= 3 &&
@@ -432,9 +445,17 @@ export function Ruling({
         value={reason}
         onChange={(e) => update({ ...draft, reason: e.target.value })}
       />
+      {v.live && (
+        <Dictate
+          text={reason}
+          maxLength={400}
+          update={(reason) => update({ ...draft, reason })}
+          onActive={setSpeaking}
+        />
+      )}
       <button
         className="primary"
-        disabled={busy || !ready}
+        disabled={busy || speaking || !ready}
         onClick={() =>
           send({
             type: "RULE",

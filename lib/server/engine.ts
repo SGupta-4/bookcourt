@@ -343,6 +343,7 @@ export function project(s: State): Snapshot {
   const view: Snapshot = {
     bookId: config.bookId,
     caseId,
+    live: !!process.env.SARVAM_API_KEY,
     title: config.title,
     author: config.author,
     credit: config.credit,
@@ -381,7 +382,6 @@ export function project(s: State): Snapshot {
         view.challenge = {
           ...config.challenge,
           words: wordsIn(config),
-          live: !!process.env.SARVAM_API_KEY,
         };
       view.response = s.response;
     }

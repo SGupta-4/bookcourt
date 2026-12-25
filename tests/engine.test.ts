@@ -7,7 +7,7 @@ import {
   type Argument,
 } from "@/lib/shared/contracts";
 import { resolve } from "@/lib/server/scope";
-import { interpret } from "@/lib/server/sarvam";
+import { interpret, transcribe } from "@/lib/server/sarvam";
 import { check, split, type Upload } from "@/lib/server/upload";
 import { argue, judge } from "@/lib/server/match";
 
@@ -267,6 +267,24 @@ test("only approved Sarvam classifications reach the reader", async () => {
     vi.fn().mockResolvedValue(new Response(null, { status: 429 })),
   );
   expect(await interpret("hi", ...gesture)).toBeNull();
+});
+test("a recording is sent without codec details and bad replies give no text", async () => {
+  const speech = new Blob(["sound"], { type: "audio/webm;codecs=opus" });
+  vi.stubEnv("SARVAM_API_KEY", "");
+  expect(await transcribe(speech)).toBeNull();
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  for (const [response, expected] of [
+    [Response.json({ transcript: " Proof kahan hai? " }), "Proof kahan hai?"],
+    [Response.json({ transcript: "" }), ""],
+    [Response.json({}), null],
+    [new Response(null, { status: 402 }), null],
+  ] as const) {
+    const mock = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal("fetch", mock);
+    expect(await transcribe(speech)).toBe(expected);
+    const file = mock.mock.calls[0][1].body.get("file");
+    expect(file).toMatchObject({ type: "audio/webm", size: 5 });
+  }
 });
 test("two votes out of three decide a match, whoever casts them", () => {
   const vote = (choice: string) => ({ choice, reason: "Because." });

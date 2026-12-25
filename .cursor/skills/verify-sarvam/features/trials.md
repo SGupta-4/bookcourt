@@ -7,6 +7,7 @@ Readers challenge an argument and rule on one or two scenes.
 - The featured trial supports a provisional ruling, pause, recall and final judgment.
 - The short trial saves one ruling and has independent replay.
 - Back controls return to earlier steps of the current hearing and keep pins, objections, answers and drafts.
+- **Speak** adds a transcript to the objection, ruling, match argument or vote. Run `npm run test:e2e -- voice`, which uses Chrome's fake microphone and a mocked transcript. The button is hidden without `SARVAM_API_KEY`.
 
 ## How to get to it (user POV)
 
