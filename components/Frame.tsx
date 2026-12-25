@@ -45,6 +45,45 @@ export function Modal({
     </Dialog.Root>
   );
 }
+export function Guide() {
+  return (
+    <div className="guide">
+      <BookOpen />
+      <div>
+        <strong>Read the scene</strong>
+        <p>
+          You are the judge. Tap a passage to save it as evidence. You can
+          change your selection later.
+        </p>
+      </div>
+      <Scale />
+      <div>
+        <strong>Question the arguments</strong>
+        <p>
+          Compare each lawyer’s claim with the book. Ask the witness, challenge
+          a word or let the claim stand.
+        </p>
+      </div>
+      <Pin />
+      <div>
+        <strong>Give your ruling</strong>
+        <p>
+          Cite one passage per scene and explain your decision. You earn points
+          for your evidence and reasoning, whichever verdict you choose.
+        </p>
+      </div>
+      <Users />
+      <div>
+        <strong>Play with a friend</strong>
+        <p>
+          Pick a case under Two players in Browse cases. Share one device, or
+          send a join code to play on two. Each choose lawyer or judge. AI fills
+          the empty seats.
+        </p>
+      </div>
+    </div>
+  );
+}
 export function Header() {
   const [help, setHelp] = useState(false);
   return (
@@ -70,42 +109,7 @@ export function Header() {
       </nav>
       {help && (
         <Modal title="How to play" onClose={() => setHelp(false)}>
-          <div className="guide">
-            <BookOpen />
-            <div>
-              <strong>Read the scene</strong>
-              <p>
-                You are the judge. Tap a passage to save it as evidence. You can
-                change your selection later.
-              </p>
-            </div>
-            <Scale />
-            <div>
-              <strong>Question the arguments</strong>
-              <p>
-                Compare each lawyer’s claim with the book. Ask the witness,
-                challenge a word or let the claim stand.
-              </p>
-            </div>
-            <Pin />
-            <div>
-              <strong>Give your ruling</strong>
-              <p>
-                Cite one passage per scene and explain your decision. You earn
-                points for your evidence and reasoning, whichever verdict you
-                choose.
-              </p>
-            </div>
-            <Users />
-            <div>
-              <strong>Play with a friend</strong>
-              <p>
-                Pick a case under Two players on the home page. Share one
-                device, or send a join code to play on two. Each choose lawyer
-                or judge. AI fills the empty seats.
-              </p>
-            </div>
-          </div>
+          <Guide />
           <button className="primary" onClick={() => setHelp(false)}>
             Got it <ArrowRight />
           </button>

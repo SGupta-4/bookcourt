@@ -15,7 +15,7 @@ export async function invite(caseId: CaseId) {
   location.assign("/rooms?code=" + code);
 }
 
-/** Starts or joins a two-player match from the home page. */
+/** Starts or joins a two-player match from the case list. */
 export function NewMatch({
   cases,
   rooms,

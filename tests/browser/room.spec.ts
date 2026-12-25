@@ -87,14 +87,14 @@ test("two lawyers argue across devices and a refresh keeps the seat", async ({
     await expect(page.getByText(/Decided by AI judge/)).toBeVisible();
   }
 });
-test("the home page creates a match for the chosen case and takes a code", async ({
+test("the case list creates a match for the chosen case and takes a code", async ({
   browser,
 }) => {
   const viewport = { width: 390, height: 844 };
   const one = await (await browser.newContext({ viewport })).newPage();
   const two = await (await browser.newContext()).newPage();
   const question = "Did Victor witness an attack at his bedside?";
-  await one.goto("/");
+  await one.goto("/books/frankenstein");
   expect(
     await one.evaluate(() => document.body.scrollWidth),
   ).toBeLessThanOrEqual(390);
@@ -103,12 +103,12 @@ test("the home page creates a match for the chosen case and takes a code", async
   await heading(one, "Invite the other player");
   await expect(one.getByText(question)).toBeVisible();
   const code = (await one.locator(".join-code").textContent())!;
-  await two.goto("/");
+  await two.goto("/books/frankenstein");
   await two.getByLabel("Have a join code?").fill(code);
   await click(two, "Join match");
   await heading(two, "Choose your role");
 
-  await two.goto("/");
+  await two.goto("/books/frankenstein");
   await two.getByLabel("Book and case").selectOption(question);
   await click(two, "Share one device");
   await expect(two).toHaveURL(/\/books\/frankenstein\/bedside\/versus$/);

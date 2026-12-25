@@ -7,7 +7,8 @@ import {
 } from "@/lib/server/session";
 import { caseIds } from "@/lib/shared/contracts";
 import { initial, project } from "@/lib/server/engine";
-import { CaseLink, JoinForm } from "@/components/Frame";
+import { CaseLink } from "@/components/Frame";
+import { NewMatch } from "@/components/NewMatch";
 import { UploadForm } from "@/components/UploadForm";
 
 export default async function Catalog({
@@ -46,11 +47,14 @@ export default async function Catalog({
           />
         </section>
       ))}
-      {roomsAvailable && <JoinForm />}
       <p className="fine">
         Both cases open with an excerpt from Chapter 5. Your rulings are saved
         separately on this browser.
       </p>
+      <NewMatch
+        cases={caseIds.map((id, i) => ({ id, question: trials[i].question }))}
+        rooms={roomsAvailable}
+      />
       {(uploadsAvailable || uploads.length > 0) && <h2>Your books</h2>}
       {uploads.map((t) => (
         <section className="paper case-row" key={t.caseId}>
