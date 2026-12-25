@@ -113,6 +113,63 @@ test("the case list creates a match for the chosen case and takes a code", async
   await click(two, "Share one device");
   await expect(two).toHaveURL(/\/books\/frankenstein\/bedside\/versus$/);
 });
+test("opening a link does not take the seat until the player joins", async ({
+  browser,
+  page: one,
+}) => {
+  await one.goto("/books/frankenstein/bedside/versus");
+  await click(one, "Create join code");
+  await heading(one, "Invite the other player");
+  const link = one.url();
+  // A chat app can open the link in its own browser first.
+  const preview = await (await browser.newContext()).newPage();
+  await preview.goto(link);
+  await heading(preview, "Join match");
+  const two = await (await browser.newContext()).newPage();
+  await two.goto(link);
+  await click(two, "Join match");
+  await heading(two, "Choose your role");
+  await click(preview, "Join match");
+  await expect(preview.getByText(/already has two players/)).toBeVisible();
+
+  // Losing the cookie loses the seat, which must not look like waiting.
+  await two.context().clearCookies();
+  await heading(two, "Match unavailable");
+});
+test("a lost connection is shown until the match answers again", async ({
+  page,
+}) => {
+  await page.goto("/books/frankenstein/bedside/versus");
+  await click(page, "Create join code");
+  await heading(page, "Invite the other player");
+  await page.route("**/api/rooms/*", (route) => route.abort());
+  await expect(page.getByText(/Reconnecting/)).toBeVisible({ timeout: 15000 });
+  await page.unroute("**/api/rooms/*");
+  await expect(page.getByText(/Reconnecting/)).toHaveCount(0);
+});
+test("a failed AI turn can be tried again on separate devices", async ({
+  browser,
+}) => {
+  const { one, two } = await connect(browser, "bedside");
+  await click(one, "Judge");
+  await click(two, "Defense lawyer");
+  await expect(one.getByText("Player 2: Defense lawyer")).toBeVisible();
+  // Answer as the server does when the AI has not moved yet.
+  let failing = true;
+  await one.route("**/api/rooms/*", async (route) => {
+    const res = await route.fetch();
+    const view = await res.json();
+    await route.fulfill({
+      json: failing && view.started ? { ...view, args: [] } : view,
+    });
+  });
+  await click(one, "Start match");
+  await expect(one.getByText(/could not take its turn/)).toBeVisible();
+  failing = false;
+  await click(one, "Try again");
+  await heading(one, "Waiting for Player 2");
+  await expect(one.getByText(/could not take its turn/)).toHaveCount(0);
+});
 test("unknown codes and cross-origin requests are refused", async ({
   page,
   request,

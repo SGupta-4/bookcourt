@@ -201,6 +201,13 @@ export function MatchBoard({
       >
         {side ? "Submit argument" : "Submit vote"} <ArrowRight />
       </button>
+      {(!draft.pick || draft.text.trim().length < 3) && (
+        <p className="fine">
+          {side
+            ? "To submit, cite a passage above and write your argument."
+            : "To submit, choose a verdict and explain your vote."}
+        </p>
+      )}
     </>
   );
 

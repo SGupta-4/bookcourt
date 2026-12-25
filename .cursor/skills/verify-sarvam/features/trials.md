@@ -17,10 +17,10 @@ Go to the root for the introduction and tutorial. Choose **Start game** or **Bro
 
 Preconditions: Install dependencies with `npm ci` and have Chrome available.
 
-- **Run both trials.** Use `npm run test:e2e`. Playwright starts the app on port 3100 and uses isolated contexts. Confirm both verdicts survive refresh and the short replay leaves the other trial intact.
+- **Run both trials.** Use `npm run test:e2e`. It builds the app, serves it on ports 3100 and 3101 without your credentials and uses isolated contexts. Confirm both verdicts survive refresh and the short replay leaves the other trial intact.
 - **Check access.** The same suite checks that locked audio and stale or cross-origin actions fail.
 - **Review failures.** Inspect the trace and screenshot in `test-results` before rerunning. Playwright closes its own browser and server.
 
 ## Gotchas
 
-If a server already owns port 3100, confirm it is this checkout before reusing it. `TEST_URL` overrides the local server. A configured provider may charge for live objections.
+Stop any server on ports 3100 and 3101 first, because the suite does not reuse one. `TEST_URL` overrides the local servers, and a deployment with a provider may charge for live objections.

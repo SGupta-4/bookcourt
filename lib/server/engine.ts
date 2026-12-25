@@ -120,6 +120,7 @@ type Case = Pick<
   marker: string;
   hints: Record<Reason, string>;
   analysis: string;
+  /** Labels the point for citing a passage that either lawyer relied on. */
   cited: string;
   /** Replies to a ruling for the first verdict, and to any other ruling. */
   counters: [string, string];
@@ -170,6 +171,7 @@ const cases: Record<CaseId, Case> = {
       hearings: [first, second],
     }),
     lines: argumentsByCase.abandonment,
+    cited: "Cited a passage from the arguments",
     counters: [
       "Victor was frightened and could not have known about the creature’s later kindness.",
       "Fear explains why Victor fled. Did it end his duty to care for a life he created?",
@@ -256,10 +258,14 @@ function uploadedCase(u: Upload): Case {
 }
 const caseOf = (s: State) =>
   s.upload ? uploadedCase(s.upload) : cases[s.caseId as CaseId];
+/** Words joined by a dash are separate, so "came—perhaps—to" gives three. */
+export const tokens = (sentence: string) =>
+  sentence.split(/ |(?<=[—–]|--)(?! )/);
 const wordsIn = ({ sentence, challenge }: Case) =>
-  sentence
-    .split(" ")
-    .map((text, i) => ({ text, id: challenge.source + "-" + i }));
+  tokens(sentence).map((text, i) => ({
+    text,
+    id: challenge.source + "-" + i,
+  }));
 /** Drops case and punctuation, so "Perhaps," matches "perhaps". */
 export const bare = (word: string) =>
   word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
@@ -303,9 +309,10 @@ function score(s: State) {
     earned,
     max,
   });
-  const { cited, marker, challenge } = caseOf(s);
+  const { cited, marker, lines } = caseOf(s);
+  const { pins } = s.rulings[0];
   const rows = [
-    point(cited, Number(s.rulings[0].pins.includes(challenge.source))),
+    point(cited, Number(lines.some((l) => pins.includes(l.source)))),
     point(`Found “${marker}”`, Number(s.marker)),
     point("Challenged the inference", s.inference, 2),
   ];

@@ -89,7 +89,7 @@ test("reads EPUB, PDF and TXT files in the browser and sends one chapter", async
 
   const chapters = ["Chapter 1", ...lines("Clara")];
   await choose(page, "scan_copy.pdf", pdf(chapters));
-  // The first PDF loads the PDF reader, which a development server has to compile.
+  // The first PDF also loads the PDF reader.
   await expect(page.getByLabel("Title")).toHaveValue("scan copy", {
     timeout: 20000,
   });
@@ -99,6 +99,40 @@ test("reads EPUB, PDF and TXT files in the browser and sends one chapter", async
   });
   await choose(page, "gate.txt", Buffer.from(chapters.join("\n")));
   expect((await create()).chapter).toBe("Chapter 1");
+});
+
+test("reads EPUBs with picture headings, a picture cover and loose markup", async ({
+  page,
+}) => {
+  const text = (word: string) => `<p>${lines(word).join(" ")}</p>`;
+  await choose(
+    page,
+    "odd.epub",
+    epub({
+      "OPS/book.opf": `<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="z" href="cover.svg"/><item id="a" href="one.xhtml"/><item id="b" href="100%25.xhtml"/><item id="c" href="50%.xhtml"/></manifest><spine><itemref idref="z"/><itemref idref="a"/><itemref idref="b"/><itemref idref="c"/></spine></package>`,
+      "OPS/cover.svg": "<svg/>",
+      "OPS/one.xhtml": html(
+        `<h1><img src="1.png" alt="Chapter 1"/></h1>${text("Anna")}<h1><img src="2.png"/></h1>${text("Boris")}`,
+      ),
+      // No namespace, so this parses as XML without a body.
+      "OPS/100%.xhtml": `<html><body><h1>Chapter 3</h1>${text("Clara")}</body></html>`,
+      "OPS/50%.xhtml": html(`<h1>Chapter 4</h1>${text("Dora")}`),
+    }),
+  );
+  await expect(page.getByLabel("Chapter").locator("option")).toHaveText([
+    "Chapter 1",
+    "Section 2",
+    "Chapter 3",
+    "Chapter 4",
+  ]);
+});
+test("says when the daily limit is used up", async ({ page }) => {
+  await page.route("**/api/uploads", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await choose(page, "gate.epub", epub());
+  await page.getByRole("button", { name: "Create case" }).click();
+  await expect(page.getByRole("alert").first()).toContainText("daily limit");
 });
 
 test("explains files it cannot read", async ({ page }) => {

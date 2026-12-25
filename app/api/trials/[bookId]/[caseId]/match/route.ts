@@ -24,9 +24,9 @@ export async function POST(request: Request, context: TrialContext) {
       return reply({ error: "Too many requests" }, 429);
   }
   const turn = body.data;
-  return reply(
+  const played =
     turn.type === "ARGUE"
       ? await argue(id, turn.side, turn.opposing)
-      : await judge(id, turn.arguments),
-  );
+      : await judge(id, turn.arguments);
+  return played ? reply(played) : reply({ error: "No verdict" }, 502);
 }

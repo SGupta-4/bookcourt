@@ -351,13 +351,14 @@ export default function Trial({ initial }: { initial: Snapshot }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...action, version: v.version }),
+        signal: AbortSignal.timeout(15000),
       });
       if (!res.ok && res.status !== 409 && res.status !== 422) throw Error();
       const next: Snapshot = await res.json();
       if (!res.ok)
         fail(
           res.status === 409
-            ? "This case changed in another tab. We loaded the latest progress."
+            ? "We loaded your latest progress. An earlier step was already saved, or this case changed in another tab."
             : "That action is unavailable. Check your choices.",
         );
       set(next);
@@ -365,8 +366,7 @@ export default function Trial({ initial }: { initial: Snapshot }) {
         next.index !== v.index ||
         next.phase === "pause" ||
         next.phase === "result" ||
-        action.type === "RESTART" ||
-        res.status === 409
+        action.type === "RESTART"
       ) {
         setRuling(blankRuling);
         setObjection(blankObjection);
@@ -563,6 +563,7 @@ export default function Trial({ initial }: { initial: Snapshot }) {
               </p>
               <button
                 className="secondary"
+                disabled={busy}
                 onClick={async () => {
                   if (!confirm("Permanently delete progress for this case?"))
                     return;

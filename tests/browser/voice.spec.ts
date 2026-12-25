@@ -73,6 +73,7 @@ test("silence, failures and a blocked microphone keep the typed text", async ({
     [{ json: { text: "" } }, /No speech heard/],
     [{ status: 429, json: {} }, /Too many requests/],
     [{ status: 502, json: {} }, /Could not write that down/],
+    [{ status: 503, json: {} }, /daily limit/],
   ] as const) {
     await page.route("**/api/transcribe", (route) => route.fulfill(response));
     await speak(page);

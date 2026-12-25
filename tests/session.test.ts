@@ -1,0 +1,224 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { initial } from "@/lib/server/engine";
+import type { Upload } from "@/lib/server/upload";
+import { uploadSchema } from "@/lib/shared/contracts";
+
+/** The current reader's cookies. Assign a new map to become someone else. */
+let jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({
+    get: (name: string) =>
+      jar.has(name) ? { value: jar.get(name)! } : undefined,
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
+let dir: string;
+beforeEach(() => {
+  jar = new Map();
+  dir = mkdtempSync(join(tmpdir(), "bookcourt-"));
+  vi.spyOn(process, "cwd").mockReturnValue(dir);
+  for (const name of [
+    "VERCEL",
+    "DATABASE_URL",
+    "BOOKCOURT_PREVIEW_KEY",
+    "SARVAM_API_KEY",
+  ])
+    vi.stubEnv(name, "");
+  // Storage is chosen from the environment when the module loads.
+  vi.resetModules();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+const load = () => import("@/lib/server/session");
+const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+  new Request("http://localhost/api", {
+    method: "POST",
+    body,
+    headers: { host: "localhost", ...headers },
+  });
+const params = (bookId: string, caseId: string) => ({
+  params: Promise.resolve({ bookId, caseId }),
+});
+const upload: Upload = {
+  title: "The Gate",
+  author: "",
+  chapter: "Chapter 2",
+  sentence: "Perhaps he left.",
+  word: "Perhaps",
+  witness: "Anna",
+  question: "Did he leave?",
+  claim: "He left.",
+  doubt: "Nobody saw him go.",
+  context: "Anna waits.",
+  analysis: "Anna guessed.",
+  ifYes: "Nobody saw it.",
+  ifNo: "He was gone.",
+  passages: ["Anna waited.", "Perhaps he left."],
+  source: "B",
+};
+
+test("requests from other sites are refused", async () => {
+  const { sameOrigin, resolveCase } = await load();
+  for (const [headers, allowed] of [
+    [{ "sec-fetch-site": "same-origin" }, true],
+    [{ "sec-fetch-site": "same-site" }, false],
+    [{ "sec-fetch-site": "cross-site" }, false],
+    [{ origin: "http://localhost" }, true],
+    [{ origin: "https://example.org" }, false],
+    [{}, true],
+  ] as const)
+    expect(sameOrigin(post("{}", headers)), JSON.stringify(headers)).toBe(
+      allowed,
+    );
+  const refused = await resolveCase(
+    post("{}", { origin: "https://example.org" }),
+    params("frankenstein", "bedside"),
+  );
+  expect(refused).toMatchObject({ status: 403 });
+});
+test("a save based on an old version changes nothing", async () => {
+  const { openTrial, saveTrial, readTrial, createRoom, saveRoom, readRoom } =
+    await load();
+  const { key, state } = (await openTrial("bedside"))!;
+  const next = { ...state, version: 1 };
+  expect(await saveTrial(key, "bedside", 0, next)).toBe(true);
+  expect(await saveTrial(key, "bedside", 0, { ...next, phase: "result" })).toBe(
+    false,
+  );
+  expect(await readTrial("bedside")).toEqual(next);
+
+  const { newRoom } = await import("@/lib/server/room");
+  const room = newRoom("ABC234", "bedside", key);
+  expect(await createRoom(room)).toBe(true);
+  expect(await createRoom(room)).toBe(false);
+  expect(await saveRoom({ ...room, version: 1 })).toBe(true);
+  expect(await saveRoom({ ...room, version: 1, started: true })).toBe(false);
+  expect((await readRoom("ABC234"))!.started).toBe(false);
+});
+test("an upload belongs to one reader and stays deleted", async () => {
+  const {
+    createUpload,
+    deleteTrial,
+    openTrial,
+    readTrial,
+    readUploads,
+    resolveCase,
+  } = await load();
+  const id = await createUpload(upload);
+  const owner = jar;
+  expect(await resolveCase(post("{}"), params("uploads", id))).toBe(id);
+  jar = new Map([["bookcourt", "someone else"]]);
+  expect(await resolveCase(post("{}"), params("uploads", id))).toMatchObject({
+    status: 404,
+  });
+  jar = owner;
+  expect(await readUploads()).toHaveLength(1);
+
+  // Delete the case while a step is between its access check and its save.
+  const { POST } =
+    await import("@/app/api/trials/[bookId]/[caseId]/action/route");
+  const request = post("");
+  request.json = async () => {
+    await deleteTrial(id);
+    return { version: 0, type: "MARK_READ", payload: {} };
+  };
+  expect((await POST(request, params("uploads", id))).status).toBe(404);
+  expect(await openTrial(id)).toBeNull();
+  expect(await readTrial(id)).toBeNull();
+  expect(await readUploads()).toEqual([]);
+});
+test("a reader gets ten model requests a minute", async () => {
+  const { allowModelRequest, ensureReader } = await load();
+  expect(await allowModelRequest()).toBe(false);
+  await ensureReader();
+  for (let i = 0; i < 10; i++) expect(await allowModelRequest()).toBe(true);
+  expect(await allowModelRequest()).toBe(false);
+});
+test("a preview cookie opens only for the reader and case it was made for", async () => {
+  vi.stubEnv("BOOKCOURT_PREVIEW_KEY", "ab".repeat(32));
+  const { openTrial, readTrial } = await load();
+  await openTrial("bedside");
+  expect(await readTrial("bedside")).toEqual(initial("bedside"));
+  const cookie = jar.get("bc-preview-bedside")!;
+  jar.set("bc-preview-abandonment", cookie);
+  expect(await readTrial("abandonment")).toBeNull();
+  jar = new Map([
+    ["bookcourt", "someone else"],
+    ["bc-preview-bedside", cookie],
+  ]);
+  expect(await readTrial("bedside")).toBeNull();
+});
+test("audio is served only for lines in the current step", async () => {
+  const { openTrial } = await load();
+  await openTrial("abandonment");
+  const files = await import("node:fs");
+  const voices = join(dir, "content/voices/frankenstein/pg84/abandonment/1");
+  files.mkdirSync(voices, { recursive: true });
+  for (const line of ["duty", "care"])
+    files.writeFileSync(join(voices, line + ".wav"), "sound");
+  const { GET } =
+    await import("@/app/api/trials/[bookId]/[caseId]/audio/[lineId]/route");
+  const { POST } =
+    await import("@/app/api/trials/[bookId]/[caseId]/action/route");
+  const status = async (lineId: string) =>
+    (
+      await GET(post(""), {
+        params: Promise.resolve({
+          bookId: "frankenstein",
+          caseId: "abandonment",
+          lineId,
+        }),
+      })
+    ).status;
+  expect(await status("duty")).toBe(404);
+  await POST(
+    post(JSON.stringify({ version: 0, type: "MARK_READ", payload: {} })),
+    params("frankenstein", "abandonment"),
+  );
+  expect(await status("duty")).toBe(200);
+  expect(await status("care")).toBe(404);
+});
+test("only short recordings are sent, and the daily limit has its own answer", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetch = vi.fn(async () => new Response(null, { status: 402 }));
+  vi.stubGlobal("fetch", fetch);
+  const { POST } = await import("@/app/api/transcribe/route");
+  const send = async (bytes: number, type: string) =>
+    (await POST(post(new Uint8Array(bytes), { "content-type": type }))).status;
+  expect(await send(0, "audio/webm")).toBe(400);
+  expect(await send(10, "text/plain")).toBe(400);
+  expect(await send(2_000_001, "audio/webm")).toBe(400);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await send(10, "audio/webm;codecs=opus")).toBe(502);
+  expect(errors).toHaveBeenCalledWith("Sarvam speech failed:", "HTTP 402");
+
+  const files = await import("node:fs");
+  files.writeFileSync(
+    join(dir, ".bookcourt", "site.model.json"),
+    JSON.stringify({ expires: Date.now() + 60000, count: 500 }),
+  );
+  expect(await send(10, "audio/webm")).toBe(503);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+test("an uploaded chapter has a length limit", () => {
+  const book = { title: "T", author: "", chapter: "1" };
+  for (const [length, ok] of [
+    [599, false],
+    [600, true],
+    [12000, true],
+    [12001, false],
+  ] as const)
+    expect(
+      uploadSchema.safeParse({ ...book, text: "x".repeat(length) }).success,
+    ).toBe(ok);
+});

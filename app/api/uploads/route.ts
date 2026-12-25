@@ -1,6 +1,7 @@
 import {
   allowModelRequest,
   createUpload,
+  dailyLimitReached,
   ensureReader,
   reply,
   sameOrigin,
@@ -22,6 +23,10 @@ export async function POST(request: Request) {
   if (!(await allowModelRequest()))
     return reply({ error: "Too many requests" }, 429);
   const upload = await writeCase(body.data);
-  if (!upload) return reply({ error: "No case written" }, 502);
+  if (!upload)
+    return reply(
+      { error: "No case written" },
+      (await dailyLimitReached()) ? 503 : 502,
+    );
   return reply({ id: await createUpload(upload) }, 201);
 }

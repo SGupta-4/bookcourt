@@ -19,4 +19,4 @@ Choose **Browse cases**, then **Two players** on either case. For separate devic
 
 ## Gotchas
 
-One-device matches live in the page only, so refreshing starts over. Two tabs of one browser count as one player, so use separate contexts for join codes. Codes are hidden without shared storage. A configured provider may charge for AI turns. Without a key, turns are labeled scripted or word matching.
+One-device matches live in the page only, so refreshing starts over. Two tabs of one browser count as one player, so use separate contexts for join codes. Codes are hidden without shared storage. A deployment with a provider may charge for AI turns. Without a key, turns are labeled scripted or word matching.

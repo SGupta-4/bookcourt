@@ -10,7 +10,7 @@
     "check": "tsc --noEmit",
     "voices": "node --conditions=react-server --import tsx scripts/voices.ts",
     "edition": "node scripts/edition.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

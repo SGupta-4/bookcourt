@@ -385,10 +385,11 @@ export function Ruling({
 }: WithDraft<{ choice: string; reason: string; answers: string[] }>) {
   const { choice, answers, reason } = draft;
   const [speaking, setSpeaking] = useState(false);
+  const pinned = v.pins.length === v.index + 1;
   const ready =
     choice &&
     reason.trim().length >= 3 &&
-    v.pins.length === v.index + 1 &&
+    pinned &&
     (!v.reasoning || v.reasoning.every((_, i) => answers[i]));
   const provisional = v.index + 1 < v.total;
   return (
@@ -465,6 +466,13 @@ export function Ruling({
       >
         Save {provisional ? "provisional" : "final"} ruling <ArrowRight />
       </button>
+      {!ready && (
+        <p className="fine">
+          {!pinned
+            ? `To save, pin ${v.index ? "one passage from each scene" : "a passage"} above.`
+            : `To save, ${v.reasoning ? "answer each question" : "choose a verdict"} and explain your ruling.`}
+        </p>
+      )}
     </>
   );
 }

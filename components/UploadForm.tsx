@@ -57,7 +57,9 @@ export function UploadForm() {
       fail(
         res.status === 429
           ? "Too many requests. Wait a minute and try again."
-          : "Could not write a case from this chapter. Try again or choose another chapter.",
+          : res.status === 503
+            ? "New cases have reached their daily limit. Try again tomorrow."
+            : "Could not write a case from this chapter. Try again or choose another chapter.",
       );
     } catch {
       fail("Could not reach BookCourt. Check your connection and try again.");

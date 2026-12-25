@@ -87,10 +87,14 @@ export default function Dictate({
         method: "POST",
         headers: { "Content-Type": audio.type },
         body: audio,
-        signal,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
       });
       if (res.status === 429)
         return finish("Too many requests. Wait a minute, or type instead.");
+      if (res.status === 503)
+        return finish(
+          "Speech has reached its daily limit. Type instead, or try again tomorrow.",
+        );
       if (!res.ok) throw Error();
       const said: string = (await res.json()).text;
       if (signal.aborted) return;

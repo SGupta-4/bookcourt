@@ -50,6 +50,7 @@ export async function POST(request: Request, { params }: Context) {
   while (!["JOIN", "PICK"].includes(action.data.type) && aiToMove(room)) {
     if (process.env.SARVAM_API_KEY && !(await allowModelRequest())) break;
     const next = await playAi(room);
+    if (!next) break;
     if (!(await saveRoom(next))) {
       room = (await readRoom(code.data)) ?? room;
       break;
