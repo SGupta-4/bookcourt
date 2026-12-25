@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -320,14 +320,7 @@ const blankObjection = {
   reason: undefined as Reason | undefined,
 };
 
-export default function Trial({
-  initial,
-  children,
-}: {
-  initial: Snapshot;
-  /** Shown between the banner and the case. */
-  children?: ReactNode;
-}) {
+export default function Trial({ initial }: { initial: Snapshot }) {
   const [v, set] = useState(initial);
   const [busy, setBusy] = useState(true);
   const [error, fail] = useState("");
@@ -415,7 +408,6 @@ export default function Trial({
   return (
     <main className="wrap">
       <Banner view={v} />
-      {children}
       <div className="layout">
         <article
           ref={panel}

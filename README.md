@@ -10,10 +10,10 @@ Case 001 uses selected scenes from Chapters 5 and 12. The second scene opens onl
 
 ## Play with two people
 
-On the home page, pick a case under **Two players**. You can also choose **Two players** next to a case under **Browse cases**. Each player picks prosecution lawyer, defense lawyer or judge. The match covers the opening scene.
+Choose **Browse cases**, then pick a case under **Two players** or choose **Two players** next to a case. Each player picks prosecution lawyer, defense lawyer or judge. The match covers the opening scene.
 
 - **One device:** choose **Share one device**, pick both roles and pass the device between turns. The match is not saved.
-- **Separate devices:** choose **Create join code** and send the code or link. The other player enters it on the home page or under **Browse cases**. Each player keeps their seat after a refresh in the same browser. A match expires a day after its last move.
+- **Separate devices:** choose **Create join code** and send the code or link. The other player enters it under **Browse cases**. Each player keeps their seat after a refresh in the same browser. A match expires a day after its last move.
 
 | Roles | AI plays | Verdict |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Both Frankenstein cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. Use this mode with a single local server.
+Open [localhost:3000](http://localhost:3000). The home page introduces the game, and **Start game** opens the case list. Both Frankenstein cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. Use this mode with a single local server.
 
 ## Run the checks
 

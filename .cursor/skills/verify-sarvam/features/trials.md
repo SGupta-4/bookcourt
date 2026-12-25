@@ -11,7 +11,7 @@ Readers challenge an argument and rule on one or two scenes.
 
 ## How to get to it (user POV)
 
-Go to the root for Case 001. Choose **Browse cases** for both trials.
+Go to the root for the introduction and tutorial. Choose **Start game** or **Browse cases** for both trials.
 
 ## Driving it with Playwright
 

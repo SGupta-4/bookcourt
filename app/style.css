@@ -659,6 +659,7 @@ footer span {
   text-decoration: underline;
 }
 .trial > .kicker + h2,
+.home > h2,
 .modal h2,
 .library > h2,
 .case-row h2 {
@@ -810,7 +811,7 @@ textarea {
   justify-content: space-between;
   column-gap: 40px;
   padding: 24px 35px;
-  margin: 0 0 25px;
+  margin: 25px 0;
 }
 .new-match h2,
 .new-match [role="alert"] {
@@ -949,6 +950,9 @@ textarea {
   top: 22px;
   right: 18px;
   padding: 12px;
+}
+.home {
+  margin-bottom: 60px;
 }
 .guide {
   display: grid;

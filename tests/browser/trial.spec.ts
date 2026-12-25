@@ -32,11 +32,27 @@ async function challenge(page: Page) {
   await choose(page, "Give a ruling");
 }
 
+test("the home page teaches the game, then opens the preloaded cases", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "How to play", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.getByRole("link", { name: "Start game" }).first().click();
+  await expect(page).toHaveURL(/\/books\/frankenstein$/);
+  await page.getByRole("link", { name: "Start", exact: true }).first().click();
+  await expect(page.getByText("Reading 1 of 2")).toBeVisible();
+});
 test("phone judge challenges, pauses, recalls and revises a ruling", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const first = await page.goto("/");
+  const first = await page.goto("/books/frankenstein/abandonment");
   expect(await first!.text()).not.toMatch(
     /cottagers|firewood|An outstretched hand|creature tried to attack/i,
   );
@@ -84,7 +100,7 @@ async function chooseLink(page: Page, name: string) {
   await page.getByRole("link", { name, exact: true }).click();
 }
 test("short case has a final ruling and its own replay", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/books/frankenstein/abandonment");
   await choose(page, "I’ve read this scene");
   await expect(
     page.getByText("Hear the arguments", { exact: true }),
@@ -100,7 +116,7 @@ test("short case has a final ruling and its own replay", async ({ page }) => {
   page.once("dialog", (d) => d.accept());
   await choose(page, "Replay");
   await expect(page.getByText("Reading 1 of 1")).toBeVisible();
-  await page.goto("/");
+  await page.goto("/books/frankenstein/abandonment");
   await expect(
     page.getByText("Hear the arguments", { exact: true }),
   ).toBeVisible();
@@ -132,7 +148,7 @@ test("going back keeps pins, objection and drafts, and warns before recall help"
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/books/frankenstein/abandonment");
   const heading = (name: string) =>
     expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   const reason = page.locator("#reason");

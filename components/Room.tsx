@@ -144,7 +144,7 @@ export default function Room({ code, ...match }: MatchCase & { code: string }) {
             <>
               <p className="join-code">{code}</p>
               <p>
-                They can enter this code on the home page, or open your link.
+                They can enter this code under Browse cases, or open your link.
                 The code expires after a day.
               </p>
               <button
