@@ -13,7 +13,7 @@ Case 001 uses selected scenes from Chapters 5 and 12. The second scene opens onl
 Choose **Browse cases**, then pick a case under **Two players** or choose **Two players** next to a case. Each player picks prosecution lawyer, defense lawyer or judge. The match covers the opening scene.
 
 - **One device:** choose **Share one device**, pick both roles and pass the device between turns. The match is not saved.
-- **Separate devices:** choose **Create join code** and send the code or link. The other player enters it under **Browse cases**. Each player keeps their seat after a refresh in the same browser. A match expires a day after its last move.
+- **Separate devices:** choose **Create join code** and send the code or link. The other player enters the code under **Browse cases**, or opens the link and chooses **Join match**. Each player keeps their seat after a refresh in the same browser. A match expires a day after its last move.
 
 | Roles | AI plays | Verdict |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Choose **Browse cases**, then pick a case under **Two players** or choose **Two 
 | Two judges | Both lawyers and a third judge | Majority of three votes |
 | One of each | The other lawyer | The human judge |
 
-Judges choose between the two positions argued, so three votes always produce a majority. With `SARVAM_API_KEY` set, Sarvam 105B writes the AI turns. Without it, or if a request fails, AI lawyers use the scripted arguments and the AI judge compares each argument's wording with the passage it cites. The result labels these turns.
+Judges choose between the two positions argued, so three votes always produce a majority. With `SARVAM_API_KEY` set, Sarvam 105B writes the AI turns. If a request fails, an AI lawyer uses the scripted argument, and players can ask an AI judge again. Without the key, or once a daily limit is reached, the AI judge compares each argument's wording with the passage it cites. This cannot weigh reasoning or read Hindi. The result labels these turns.
 
 ## Add your own book
 
@@ -55,7 +55,9 @@ npm run build
 npm run test:e2e
 ```
 
-The browser tests use Chrome and start a development server on port 3100 if none is running. Set `TEST_URL` to run against a deployment. If that deployment has `SARVAM_API_KEY` set, use a test environment, because the tests send objection requests to Sarvam.
+The browser tests use Chrome. They build the app and serve it on ports 3100 and 3101 without your credentials, so they never call Sarvam or your database. The second server has a placeholder key, which the voice and upload tests need. Set `TEST_URL` to run against a deployment instead. If that deployment has `SARVAM_API_KEY` set, use a test environment, because objections and AI match turns are then sent to Sarvam.
+
+GitHub Actions runs the type check, unit tests and browser tests on each pull request and on `main`.
 
 The edition script verifies the checksum of [Project Gutenberg eBook 84](https://www.gutenberg.org/ebooks/84), indexes the four letters and 24 chapters and extracts four exhibits. See the [edition manifest](content/books/frankenstein/pg84/edition.json) for anchors and the [Gutenberg license](https://www.gutenberg.org/policy/license.html) for redistribution terms. The source copy retains its license.
 
@@ -87,7 +89,15 @@ In a two-player match, the server sends the opening excerpts and both sides' arg
 
 Readers can choose **Speak** instead of typing an objection, a ruling, a match argument or a vote. The server sends the recording, up to 30 seconds, to Sarvam's Saaras v4 speech-to-text and does not store it. The transcript is added to the text box, where the reader can edit it before submitting. Browsers allow the microphone only over HTTPS or on localhost.
 
-Without `SARVAM_API_KEY`, the **Speak** button is hidden and suggestions use a small keyword list. If the service fails, readers can still choose a reason themselves. To enable live suggestions, set the key in the server environment. Each reader can make 10 requests a minute. The whole site stops calling Sarvam after 500 requests in 24 hours and uses the built-in fallbacks until the window resets. Change `SITE_MODEL_REQUESTS_PER_DAY` in [session.ts](lib/server/session.ts) to adjust this.
+Without `SARVAM_API_KEY`, the **Speak** button is hidden and suggestions use a small keyword list. If the service fails, readers can still choose a reason themselves. To enable live suggestions, set the key in the server environment.
+
+Three limits protect your Sarvam credits. Change them at the top of [session.ts](lib/server/session.ts).
+
+- Each reader can make 10 requests a minute.
+- Each network address can make 100 requests in 24 hours. People on one school or office network share this, so raise it before a class or event. The server stores only a hash of the address and stops using it after 24 hours.
+- The whole site can make 500 requests in 24 hours. Without `DATABASE_URL` on Vercel, each server instance counts separately, so this is not a firm limit there.
+
+At a daily limit, matches use the built-in fallbacks. Suggestions, **Speak** and new uploads stop until the window resets. The server logs every failed Sarvam request as `Sarvam chat failed` or `Sarvam speech failed` with the reason, and never logs what readers wrote.
 
 Run `npm run voices -- --dry-run` to list clips. To generate them, export the key in the shell and run `npm run voices`. This spends Sarvam credits on one classification and the missing or changed Bulbul v4 Flash clips. Review the voices before deploying. The script stores WAV files under `content/voices`. The API serves only lines in the current hearing. Captions work without any generated files.
 

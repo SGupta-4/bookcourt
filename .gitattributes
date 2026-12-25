@@ -1,0 +1,2 @@
+# scripts/edition.mjs writes LF, so keep it on Windows too.
+content/books/**/edition.json text eol=lf

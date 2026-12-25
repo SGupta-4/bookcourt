@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
 import { clearPreview, readPreview, savePreview } from "./preview";
 import { initial, type State } from "@/lib/server/engine";
 import { caseIds, uploadId } from "@/lib/shared/contracts";
@@ -30,7 +30,10 @@ const shelf = (id: string) =>
 const REVISION = "1";
 const TTL_SECONDS = 90 * 24 * 60 * 60;
 const MODEL_REQUESTS_PER_MINUTE = 10;
+const DAY_SECONDS = 24 * 60 * 60;
 const SITE_MODEL_REQUESTS_PER_DAY = 500;
+// People on one school, office or mobile network can share an address, so this is well above one reader's use.
+const ADDRESS_MODEL_REQUESTS_PER_DAY = 100;
 
 const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 const preview = !sql && Boolean(process.env.BOOKCOURT_PREVIEW_KEY);
@@ -96,13 +99,17 @@ export async function ensureReader() {
   return hash(token);
 }
 
-/** Starts or resumes this reader's trial and renews the cookie and the stored expiry. */
+/**
+ * Starts or resumes this reader's trial and renews the cookie and the stored expiry.
+ * Returns null for an upload that is gone, because a blank trial cannot stand in for its case.
+ */
 export async function openTrial(
   id: string,
   fresh = initial(id),
-): Promise<{ key: string; state: State }> {
+): Promise<{ key: string; state: State } | null> {
   const [book, edition] = shelf(id);
   const key = await ensureReader();
+  const resumeOnly = uploadId.test(id) && !fresh.upload;
   if (preview) {
     const state = (await readPreview(key, id)) ?? fresh;
     await savePreview(key, state, TTL_SECONDS);
@@ -110,9 +117,19 @@ export async function openTrial(
   }
   if (!sql) {
     const file = localFile(key, id);
-    const state = readLocal<LocalTrial>(file)?.state ?? fresh;
+    const saved = readLocal<LocalTrial>(file)?.state;
+    if (!saved && resumeOnly) return null;
+    const state = saved ?? fresh;
     writeLocal<LocalTrial>(file, { expires: expiry(), state });
     return { key, state };
+  }
+  if (resumeOnly) {
+    const [row] = await sql`
+      UPDATE trial_progress SET expires_at = ${new Date(expiry()).toISOString()}
+      WHERE reader_key = ${key} AND book_id = ${book} AND edition_id = ${edition} AND case_id = ${id}
+        AND expires_at > now()
+      RETURNING state`;
+    return row ? { key, state: row.state as State } : null;
   }
   const [, rows] = await sql.transaction([
     sql`DELETE FROM trial_progress WHERE expires_at <= now()`,
@@ -195,7 +212,7 @@ export async function readUploads(): Promise<State[]> {
       SELECT state FROM trial_progress
       WHERE reader_key = ${key} AND book_id = ${UPLOADS} AND expires_at > now()
       ORDER BY expires_at DESC`;
-    return rows.map((row) => row.state as State);
+    return rows.map((row) => row.state as State).filter((s) => s.upload);
   }
   if (!existsSync(localDir)) return [];
   return readdirSync(localDir)
@@ -206,7 +223,8 @@ export async function readUploads(): Promise<State[]> {
     )
     .flatMap((file) => readLocal<LocalTrial>(join(localDir, file)) ?? [])
     .sort((a, b) => b.expires - a.expires)
-    .map((row) => row.state);
+    .map((row) => row.state)
+    .filter((s) => s.upload);
 }
 
 /** Stores a new match. Returns false when its code is already in use. */
@@ -288,11 +306,54 @@ export async function allowModelRequest(): Promise<boolean> {
   );
 }
 
-/** Counts one request against the whole site's daily limit, which clearing cookies cannot reset. */
-export async function allowSiteModelRequest(): Promise<boolean> {
+/** The key that counts requests from this network address, or null outside a request. */
+async function addressKey() {
+  let address: string | null | undefined;
+  try {
+    // Vercel replaces this header, so a visitor cannot choose their own value there.
+    address = (await requestHeaders()).get("x-forwarded-for")?.split(",")[0];
+  } catch {}
+  if (!address) return null;
+  address = address.trim().replace(/^::ffff:/, "");
+  // One IPv6 customer controls a whole /64 network, so count that instead of the address.
+  if (address.includes(":"))
+    address = address.split("::")[0].split(":").slice(0, 4).join(":");
+  return hash("address:" + address);
+}
+
+/** Counts one request against the daily limits, which clearing cookies cannot reset. */
+export async function allowDailyModelRequest(): Promise<boolean> {
+  const address = await addressKey();
+  if (
+    address &&
+    (await countModelRequest(address, DAY_SECONDS)) >
+      ADDRESS_MODEL_REQUESTS_PER_DAY
+  )
+    return false;
   return (
-    (await countModelRequest("site", 24 * 60 * 60)) <=
+    (await countModelRequest("site", DAY_SECONDS)) <=
     SITE_MODEL_REQUESTS_PER_DAY
+  );
+}
+
+async function modelRequests(key: string) {
+  if (!sql)
+    return (
+      readLocal<{ expires: number; count: number }>(localFile(key, "model"))
+        ?.count ?? 0
+    );
+  const [row] = await sql`
+    SELECT count FROM model_requests WHERE reader_key = ${key} AND expires_at > now()`;
+  return row ? (row.count as number) : 0;
+}
+
+/** True when trying again soon cannot help, because a daily limit is used up. */
+export async function dailyLimitReached(): Promise<boolean> {
+  const address = await addressKey();
+  return (
+    (await modelRequests("site")) >= SITE_MODEL_REQUESTS_PER_DAY ||
+    (!!address &&
+      (await modelRequests(address)) >= ADDRESS_MODEL_REQUESTS_PER_DAY)
   );
 }
 

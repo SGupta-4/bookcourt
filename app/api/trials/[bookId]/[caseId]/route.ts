@@ -10,7 +10,10 @@ import {
 export async function POST(request: Request, context: TrialContext) {
   const id = await resolveCase(request, context);
   if (id instanceof Response) return id;
-  return reply(project((await openTrial(id)).state));
+  const trial = await openTrial(id);
+  return trial
+    ? reply(project(trial.state))
+    : reply({ error: "Unknown case" }, 404);
 }
 
 export async function DELETE(request: Request, context: TrialContext) {

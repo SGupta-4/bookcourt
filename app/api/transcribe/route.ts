@@ -1,6 +1,7 @@
 import { transcribe } from "@/lib/server/sarvam";
 import {
   allowModelRequest,
+  dailyLimitReached,
   ensureReader,
   reply,
   sameOrigin,
@@ -21,6 +22,10 @@ export async function POST(request: Request) {
   if (!(await allowModelRequest()))
     return reply({ error: "Too many requests" }, 429);
   const text = await transcribe(audio);
-  if (text === null) return reply({ error: "No transcript" }, 502);
+  if (text === null)
+    return reply(
+      { error: "No transcript" },
+      (await dailyLimitReached()) ? 503 : 502,
+    );
   return reply({ text });
 }

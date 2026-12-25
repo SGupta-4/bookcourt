@@ -1187,20 +1187,12 @@ textarea {
   }
   .phone-evidence {
     display: flex;
-    position: sticky;
-    bottom: 10px;
     margin: 20px auto 0;
     padding: 9px 14px;
     border: 1px solid var(--rule);
     background: #fffaf0;
     box-shadow: 0 3px 10px #25150319;
     color: var(--accent);
-  }
-  .phone-evidence:has(+ footer) {
-    z-index: 3;
-  }
-  .layout:has(.reader) + .phone-evidence {
-    position: static;
   }
   .reader .read-bottom {
     position: sticky;

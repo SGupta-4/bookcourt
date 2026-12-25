@@ -34,7 +34,7 @@ const vote = (choice: string): RoomAction => ({
 });
 async function settle(room: Room) {
   vi.stubEnv("SARVAM_API_KEY", "");
-  while (aiToMove(room)) room = await playAi(room);
+  while (aiToMove(room)) room = (await playAi(room))!;
   return room;
 }
 

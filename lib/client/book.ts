@@ -96,27 +96,39 @@ async function readEpub(bytes: Uint8Array) {
   const pages = all(opf, "itemref").map((ref) => {
     const href = hrefs.get(ref.getAttribute("idref") ?? "") ?? "";
     // Links are relative to the package file and can contain "..".
-    const { pathname } = new URL(href, "http://epub/" + root);
-    return decodeURIComponent(pathname.slice(1));
+    const path = new URL(href, "http://epub/" + root).pathname.slice(1);
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path; // A name with a bare "%".
+    }
   });
   // Fonts can be listed here in a book that is not protected.
   const locked = files["META-INF/encryption.xml"];
   if (locked && pages.some((page) => strFromU8(locked).includes(page)))
     throw new BookError("This EPUB is copy-protected, so it cannot be read.");
 
+  // The reading order can include pages without text, such as an SVG cover.
+  const readable = pages.filter((page) => files[page]);
+  if (!readable.length) throw new BookError("This EPUB is missing some files.");
+
   const sections: Chapter[] = [{ title: OPENING, text: "" }];
   let pending = "";
-  for (const page of pages) {
+  for (const page of readable) {
     let doc = parse(page, "application/xhtml+xml");
-    if (all(doc, "parsererror").length) doc = parse(page, "text/html");
+    // Without its namespace, a page parses as XML that has no body.
+    if (all(doc, "parsererror").length || !doc.body)
+      doc = parse(page, "text/html");
     // Project Gutenberg adds its license as the last two.
     doc
       .querySelectorAll("script, style, #pg-header, #pg-footer")
       .forEach((e) => e.remove());
     doc.querySelectorAll("br").forEach((e) => e.replaceWith("\n"));
-    doc
-      .querySelectorAll("h1, h2, h3")
-      .forEach((h) => h.replaceWith(`\0${tidy(h.textContent)}\0`));
+    doc.querySelectorAll("h1, h2, h3").forEach((h) => {
+      // Some books set their chapter titles as pictures.
+      const image = h.querySelector("img")?.getAttribute("alt");
+      h.replaceWith(`\0${tidy(h.textContent) || tidy(image)}\0`);
+    });
     doc
       .querySelectorAll("p, div, li, blockquote, h4, h5, h6, tr")
       .forEach((e) => e.append("\n\n"));
@@ -129,7 +141,9 @@ async function readEpub(bytes: Uint8Array) {
       if (!text.trim() && i + 2 < parts.length) pending = title;
       else {
         sections.push({
-          title: [pending, title].filter(Boolean).join(" · "),
+          title:
+            [pending, title].filter(Boolean).join(" · ") ||
+            "Section " + sections.length,
           text,
         });
         pending = "";

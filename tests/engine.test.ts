@@ -13,7 +13,8 @@ import { argue, judge } from "@/lib/server/match";
 
 // Faked model calls must not use up the real daily limit.
 vi.mock("@/lib/server/session", () => ({
-  allowSiteModelRequest: async () => true,
+  allowDailyModelRequest: async () => true,
+  dailyLimitReached: async () => false,
 }));
 
 function move(s: State, type: string, payload: object = {}) {
@@ -100,6 +101,37 @@ test("the same evidence earns the same points for opposite verdicts", () => {
   expect(rows.reduce((n, r) => n + r.earned, 0)).toBe(10);
   expect(finish(move(recall, "ASSIST"), "Responsible")[3].earned).toBe(1);
   expect(finish(recall, "Responsible", "A blow")[3].earned).toBe(0);
+  expect(finish(recall, "Responsible", "A blow")).toEqual(
+    finish(recall, "Not responsible", "A blow"),
+  );
+});
+test("a ruling needs a passage, and only one that a lawyer cited earns the point", () => {
+  const end = (caseId: string, pin: string) => {
+    const s = move(move(initial(caseId), "PIN", { id: pin }), "MARK_READ");
+    return move(s, "PASS");
+  };
+  const cited = (s: State, choice: string) =>
+    project(move(s, "RULE", { ...rule, choice })).score![0].earned;
+  // The prosecution cites E5A in the first case. Nobody cites it in the second.
+  const ruled = move(end("abandonment", "E5A"), "RULE", rule);
+  const later = move(
+    move(move(ruled, "NEXT_READING"), "PIN", { id: "E12A" }),
+    "MARK_READ",
+  );
+  const last = move(move(later, "PROCEED"), "RECALL", { answer: "A blow" });
+  const wrong = project(last).reasoning!.map((q) => q.choices[0]);
+  const { score } = project(move(last, "RULE", { ...rule, answers: wrong }));
+  expect(score!.map((row) => row.earned)).toEqual([1, 0, 0, 0, 2, 0]);
+  expect(cited(end("bedside", "E5A"), "Uncertain")).toBe(0);
+  expect(cited(end("bedside", "E5B"), "Uncertain")).toBe(1);
+  const unpinned = move(move(initial("bedside"), "MARK_READ"), "PASS");
+  expect(
+    transition(unpinned, {
+      type: "RULE",
+      version: unpinned.version,
+      payload: { ...rule, choice: "Uncertain" },
+    }),
+  ).toBeNull();
 });
 test("a hint reduces inference credit and a pass reveals only after ruling", () => {
   const s = move(move(initial("bedside"), "MARK_READ"), "PIN", { id: "E5B" });
@@ -357,8 +389,9 @@ test("AI turns see only the opening scene and invalid replies fall back", async 
     reason,
     by: "AI judge",
   });
+  // A failed judge is asked again instead of deciding by word matching.
   answer(reason + " [Insufficient evidence]");
-  expect((await judge("abandonment", [weak, strong])).by).toMatch(/word/);
+  expect(await judge("abandonment", [weak, strong])).toBeNull();
 });
 test("match turns reject later evidence and missing arguments", () => {
   for (const body of [
@@ -414,6 +447,63 @@ test("a generated case is accepted only if it quotes the chapter", () => {
   const passages = split(chapter);
   expect(passages.join(" ")).toBe(chapter.replace(/\s+/g, " "));
   expect(Math.max(...passages.map((p) => p.length))).toBeLessThan(700);
+});
+test("a faithful quotation is accepted however the book spells it", () => {
+  const quote = (book: string, copy: string, word = "perhaps") => {
+    const passages = split(`${pages[0]}${" Rain fell.".repeat(30)}\n\n${book}`);
+    expect(passages).toHaveLength(2);
+    return check(
+      JSON.stringify({ ...written, sentence: copy, word }),
+      passages,
+    );
+  };
+  for (const [book, copy] of [
+    [
+      "Per\u00adhaps he had come to\u200b rob us.",
+      "Perhaps he had come to rob us.",
+    ],
+    ["Perhaps Zoe\u0301 had gone.", "Perhaps Zo\u00e9 had gone."],
+    ["Perhaps he waited\u2026 or left.", "Perhaps he waited... or left."],
+    ["Perhaps the of\ufb01cer had left.", "Perhaps the officer had left."],
+    ["Perhaps the of\0ficer had left.", "Perhaps the officer had left."],
+    [
+      "He came\u2014perhaps\u2014to rob us.",
+      "He came\u2014perhaps\u2014to rob us.",
+    ],
+  ])
+    expect(quote(book, copy), book).toMatchObject({ source: "B" });
+  // Hindi needs its joiners, so they stay.
+  expect(split("\u0915\u094d\u200d\u0937")).toEqual([
+    "\u0915\u094d\u200d\u0937",
+  ]);
+});
+test("a word between dashes can be picked", () => {
+  const upload: Upload = {
+    ...check(
+      JSON.stringify({
+        ...written,
+        sentence: "He came\u2014perhaps\u2014to rob us.",
+      }),
+      [pages[0], "He came\u2014perhaps\u2014to rob us."],
+    )!,
+    title: "The Gate",
+    author: "",
+    chapter: "Chapter 2",
+  };
+  const heard = move({ ...initial("0123456789abcdef"), upload }, "MARK_READ");
+  expect(project(heard).challenge!.words.map((w) => w.text)).toEqual([
+    "He",
+    "came\u2014",
+    "perhaps\u2014",
+    "to",
+    "rob",
+    "us.",
+  ]);
+  const objected = move(heard, "OBJECT", {
+    span: "B-2",
+    reason: "inferred_intent",
+  });
+  expect(project(objected).response!.success).toBe(true);
 });
 test("an uploaded case plays to a full score and survives a replay", () => {
   const upload: Upload = {

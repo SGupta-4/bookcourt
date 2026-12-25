@@ -83,14 +83,16 @@ export function aiToMove(room: Room) {
   const { waiting, done } = turn(room);
   return room.started && !done && !waiting.length;
 }
-export async function playAi(room: Room): Promise<Room> {
+/** Plays one AI turn. Returns null if the AI judge failed, so the match can ask again. */
+export async function playAi(room: Room): Promise<Room | null> {
   const { side } = turn(room);
   const [first, second] = room.args.map(plain);
   const next = { ...room, version: room.version + 1 };
-  return side
-    ? { ...next, args: [...room.args, await argue(room.caseId, side, first)] }
-    : {
-        ...next,
-        votes: [...room.votes, await judge(room.caseId, [first, second])],
-      };
+  if (side)
+    return {
+      ...next,
+      args: [...room.args, await argue(room.caseId, side, first)],
+    };
+  const vote = await judge(room.caseId, [first, second]);
+  return vote && { ...next, votes: [...room.votes, vote] };
 }

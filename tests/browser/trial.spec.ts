@@ -144,6 +144,60 @@ test("rejects sealed evidence, stale writes and cross-origin actions", async ({
   const restarted = await (await request.post(api)).json();
   expect(restarted.phase).toBe("read");
 });
+test("a save whose reply is lost keeps the written ruling", async ({
+  page,
+}) => {
+  await page.goto("/books/frankenstein/bedside");
+  await choose(page, "I’ve read this scene");
+  await choose(page, "Let it stand");
+  await expect(page.getByText("To save, pin a passage above.")).toBeVisible();
+  await choose(page, "Uncertain");
+  await page.locator("#reason").fill("A hand is not an attack.");
+  const passage = page.locator(".citation", { hasText: "I started from" });
+  await page.route(
+    "**/action",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await passage.click();
+  await expect(page.getByText(/Could not save this step/)).toBeVisible();
+  await passage.click();
+  await expect(page.getByText(/loaded your latest progress/)).toBeVisible();
+  await expect(passage).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#reason")).toHaveValue("A hand is not an attack.");
+  await choose(page, "Save final ruling");
+  await expect(page.getByText(/Reasoning score/)).toBeVisible();
+});
+test("closing a dialog returns to the button that opened it", async ({
+  page,
+}) => {
+  await page.goto("/books/frankenstein/bedside");
+  for (const name of ["How to play", "Saved progress"]) {
+    const opener = page.getByRole("button", { name, exact: true });
+    await opener.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+  }
+});
+test("the phone evidence button stays below the hearing", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/books/frankenstein/bedside");
+  await choose(page, "I’ve read this scene");
+  await choose(page, "Object");
+  const panel = (await page.getByRole("article").boundingBox())!;
+  const pill = (await page.locator(".phone-evidence").boundingBox())!;
+  expect(pill.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+});
+test("missing pages offer a way back", async ({ page }) => {
+  const res = await page.goto("/books/frankenstein/unknown");
+  expect(res!.status()).toBe(404);
+  await page.getByRole("link", { name: "Browse cases" }).last().click();
+  await expect(page).toHaveURL(/\/books\/frankenstein$/);
+});
 test("going back keeps pins, objection and drafts, and warns before recall help", async ({
   page,
 }) => {

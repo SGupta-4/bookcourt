@@ -1,9 +1,15 @@
 import "server-only";
 import { z } from "zod";
 import { reasons, type Reason, type Snapshot } from "@/lib/shared/contracts";
-import { allowSiteModelRequest } from "./session";
+import { allowDailyModelRequest } from "./session";
 
 const reasonCodes = [...reasons, "unclear"] as const;
+/** Failures only show readers a fallback, so the log is where the owner sees them. Never log what a reader wrote. */
+const report = (route: string, problem: unknown) =>
+  console.error(
+    `Sarvam ${route} failed:`,
+    problem instanceof Error ? problem.name : problem,
+  );
 /** Returns the model's reply, or null without a key, over the daily limit or on any failure. */
 export async function chat(
   system: string,
@@ -14,7 +20,10 @@ export async function chat(
   const key = process.env.SARVAM_API_KEY;
   if (!key) return null;
   try {
-    if (!(await allowSiteModelRequest())) return null;
+    if (!(await allowDailyModelRequest())) {
+      report("chat", "daily limit reached");
+      return null;
+    }
     const res = await fetch("https://api.sarvam.ai/v2/chat/completions", {
       method: "POST",
       headers: {
@@ -32,9 +41,13 @@ export async function chat(
         ...settings,
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      report("chat", "HTTP " + res.status);
+      return null;
+    }
     return (await res.json()).choices[0].message.content;
-  } catch {
+  } catch (e) {
+    report("chat", e);
     return null;
   }
 }
@@ -43,7 +56,10 @@ export async function transcribe(audio: Blob): Promise<string | null> {
   const key = process.env.SARVAM_API_KEY;
   if (!key) return null;
   try {
-    if (!(await allowSiteModelRequest())) return null;
+    if (!(await allowDailyModelRequest())) {
+      report("speech", "daily limit reached");
+      return null;
+    }
     const form = new FormData();
     // Browsers add codec parameters, such as audio/webm;codecs=opus. Send the plain type.
     const type = audio.type.split(";")[0];
@@ -58,12 +74,16 @@ export async function transcribe(audio: Blob): Promise<string | null> {
       cache: "no-store",
       body: form,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      report("speech", "HTTP " + res.status);
+      return null;
+    }
     return z
       .string()
       .parse((await res.json()).transcript)
       .trim();
-  } catch {
+  } catch (e) {
+    report("speech", e);
     return null;
   }
 }

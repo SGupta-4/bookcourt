@@ -22,6 +22,8 @@ export function Modal({
   onClose: () => void;
   sheet?: boolean;
 }) {
+  // There is no Dialog.Trigger, so remember what opened this to return focus to it.
+  const [opener] = useState(() => document.activeElement);
   return (
     <Dialog.Root
       open
@@ -34,6 +36,15 @@ export function Modal({
         <Dialog.Content
           className={"modal paper " + (sheet ? "sheet" : "")}
           aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            // Closing can also move to a new step, which takes focus itself.
+            if (
+              document.activeElement === document.body &&
+              opener instanceof HTMLElement
+            )
+              opener.focus();
+          }}
         >
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Close className="close" aria-label="Close">
@@ -132,6 +143,8 @@ export function JoinForm() {
         autoCapitalize="characters"
         spellCheck={false}
       />
+      {/* Typing a code is a choice to play. Opening a link is not, so it asks first. */}
+      <input type="hidden" name="join" value="1" />
       <button className="secondary">Join match</button>
     </form>
   );
