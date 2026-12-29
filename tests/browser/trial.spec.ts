@@ -121,6 +121,34 @@ test("short case has a final ruling and its own replay", async ({ page }) => {
     page.getByText("Hear the arguments", { exact: true }),
   ).toBeVisible();
 });
+test("only unlocked audio can be cached and replayed offline", async ({
+  page,
+  context,
+}) => {
+  const clip = api + "/audio/duty";
+  await page.goto("/books/frankenstein/abandonment");
+  const locked = await page.request.get(clip);
+  expect(locked.status()).toBe(404);
+  expect(locked.headers()["cache-control"]).toContain("no-store");
+
+  await choose(page, "I’ve read this scene");
+  const line = page.locator(".speech").first();
+  const listen = line.getByRole("button", { name: "Listen" });
+  const pause = line.getByRole("button", { name: "Pause" });
+  const download = page.waitForResponse(clip);
+  await listen.click();
+  const response = await download;
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("private, max-age=600");
+  expect(response.headers().vary).toMatch(/\bCookie\b/i);
+  await response.finished();
+  await pause.click();
+  expect((await page.request.get(api + "/audio/care")).status()).toBe(404);
+
+  await context.setOffline(true);
+  await listen.click();
+  await expect(pause).toBeVisible();
+});
 test("rejects sealed evidence, stale writes and cross-origin actions", async ({
   request,
 }) => {
