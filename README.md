@@ -64,7 +64,7 @@ docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm test
 ```
 
-GitHub Actions checks types and voice clips and runs the unit and browser tests on each pull request and on `main`.
+GitHub Actions checks types and voice clips and runs the unit, database and browser tests on each pull request and on `main`.
 
 The edition script verifies the checksum of [Project Gutenberg eBook 84](https://www.gutenberg.org/ebooks/84), indexes the four letters and 24 chapters and extracts four exhibits. See the [edition manifest](content/books/frankenstein/pg84/edition.json) for anchors and the [Gutenberg license](https://www.gutenberg.org/policy/license.html) for redistribution terms. The source copy retains its license.
 
