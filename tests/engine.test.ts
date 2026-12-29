@@ -8,7 +8,8 @@ import {
 } from "@/lib/shared/contracts";
 import { resolve } from "@/lib/server/scope";
 import { chat, interpret, transcribe } from "@/lib/server/sarvam";
-import { check, split, writeCase, type Upload } from "@/lib/server/upload";
+import { check, writeCase, type Upload } from "@/lib/server/upload";
+import { split } from "@/lib/shared/text";
 import { argue, judge } from "@/lib/server/match";
 
 // Faked model calls must not use up the real daily limit.
@@ -481,6 +482,15 @@ test("a generated case is accepted only if it quotes the chapter", () => {
   const passages = split(chapter);
   expect(passages.join(" ")).toBe(chapter.replace(/\s+/g, " "));
   expect(Math.max(...passages.map((p) => p.length))).toBeLessThan(700);
+});
+test("a short chapter still gives two passages", () => {
+  const chapter = "He slept on. ".repeat(47).trim();
+  const passages = split(chapter);
+  expect(passages).toHaveLength(2);
+  expect(passages.join(" ")).toBe(chapter);
+  expect(Math.abs(passages[0].length - passages[1].length)).toBeLessThan(20);
+  expect(split("a ".repeat(400))).toHaveLength(1);
+  expect(split("\u200b".repeat(700))).toEqual([]);
 });
 test("a faithful quotation is accepted however the book spells it", () => {
   const quote = (book: string, copy: string, word = "perhaps") => {
