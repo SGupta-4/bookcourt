@@ -88,6 +88,68 @@ test("silence, failures and a blocked microphone keep the typed text", async ({
   await expect(page.getByText(/Could not use the microphone/)).toBeVisible();
   await expect(button(page, "Suggest a reason")).toBeEnabled();
 });
+test("a recorder that fails releases the microphone and can be tried again", async ({
+  page,
+}) => {
+  let sent = 0;
+  await page.route("**/api/transcribe", (route) => {
+    sent++;
+    return route.fulfill({ json: { text: "Where is the proof?" } });
+  });
+  await openObjection(page);
+  const text = page.locator("#objection");
+  await text.fill("Typed.");
+  await page.evaluate(() => {
+    const tracks: MediaStreamTrack[] = [];
+    const media = navigator.mediaDevices;
+    const open = media.getUserMedia.bind(media);
+    media.getUserMedia = async (wanted) => {
+      const stream = await open(wanted);
+      tracks.push(...stream.getTracks());
+      return stream;
+    };
+    const Real = MediaRecorder;
+    Object.assign(window, {
+      live: () => tracks.filter((t) => t.readyState === "live").length,
+      opened: () => tracks.length,
+      break: (how: string) => {
+        window.MediaRecorder = class extends Real {
+          constructor(stream: MediaStream) {
+            if (how === "create")
+              throw new DOMException("", "NotSupportedError");
+            super(stream);
+          }
+          start() {
+            if (how === "start")
+              throw new DOMException("", "NotSupportedError");
+            super.start();
+            if (how === "record")
+              setTimeout(() => {
+                this.dispatchEvent(new Event("error"));
+                this.stop();
+              }, 100);
+          }
+        };
+      },
+    });
+  });
+  const run = (code: string) => page.evaluate(code);
+  for (const [i, how] of ["create", "start", "record"].entries()) {
+    await run(`window.break("${how}")`);
+    await button(page, "Speak").click();
+    await expect.poll(() => run("window.opened()")).toBe(i + 1);
+    await expect(page.getByText(/Could not use the microphone/)).toBeVisible();
+    await expect(button(page, "Suggest a reason")).toBeEnabled();
+    expect(await run("window.live()"), how).toBe(0);
+    await expect(text).toHaveValue("Typed.");
+  }
+  expect(sent).toBe(0);
+  await run('window.break("")');
+  await speak(page);
+  await expect(text).toHaveValue("Typed. Where is the proof?");
+  expect(await run("window.live()")).toBe(0);
+  expect(sent).toBe(1);
+});
 test("a player can speak their argument in a match", async ({ page }) => {
   await page.route("**/api/transcribe", (route) =>
     route.fulfill({ json: { text: "He was afraid." } }),
