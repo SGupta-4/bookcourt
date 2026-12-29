@@ -338,15 +338,16 @@ test("players who act together pay for each AI turn once", async () => {
   expect((await (await retried).json()).votes).toHaveLength(3);
 });
 test("expired local saves are deleted and everything else stays", async () => {
-  const { createRoom, createUpload, deleteExpired, ensureReader, openTrial } =
+  const { createRoom, createUpload, deleteExpired, openTrial, startReader } =
     await load();
   deleteExpired();
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   const { newRoom } = await import("@/lib/server/room");
   const saves = join(dir, ".bookcourt");
-  await openTrial("bedside");
-  await createUpload(upload);
-  await createRoom(newRoom("ABC234", "bedside", await ensureReader()));
+  const key = await startReader();
+  await openTrial(key, "bedside");
+  await createUpload(key, upload);
+  await createRoom(newRoom("ABC234", "bedside", key));
   const past = JSON.stringify({ expires: Date.now(), count: 1 });
   writeFileSync(join(saves, "site.model.json"), past);
   const kept = {
