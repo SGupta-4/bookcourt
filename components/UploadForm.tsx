@@ -122,7 +122,7 @@ export function UploadForm() {
       {error && <div role="alert">{error}</div>}
       <p className="fine" role="status">
         {status ||
-          "Your file stays on this device. The chapter you choose is sent to Sarvam, which writes the case. We save the case and the two passages it uses."}
+          "Your file stays on this device. The chapter you choose is sent to Sarvam, which writes the case. We save the case and two short quotations from the chapter."}
       </p>
     </form>
   );

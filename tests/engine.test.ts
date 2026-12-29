@@ -438,12 +438,13 @@ test("match turns reject later evidence and missing arguments", () => {
 });
 
 const pages = [
-  "Anna waited by the gate for an hour. Nobody came along the road.",
+  "Anna waited by the gate for an hour. Nobody came along the road. It rained all night.",
   "Then a lamp moved. “Perhaps he has come to rob us,” Anna said. She ran.",
 ];
 const written = {
   sentence: '"Perhaps he has come to rob us," Anna said.',
   other: 1,
+  support: "Nobody came along the road.",
   word: "perhaps",
   witness: "Anna",
   question: "Had the man come to rob them?",
@@ -461,8 +462,12 @@ test("a generated case is accepted only if it quotes the chapter", () => {
   expect(reply({})).toMatchObject({
     sentence: "“Perhaps he has come to rob us,” Anna said.",
     source: "B",
-    passages: pages,
+    passages: [
+      "Nobody came along the road.",
+      "“Perhaps he has come to rob us,” Anna said.",
+    ],
   });
+  expect(reply({})).not.toHaveProperty("support");
   const unsure = "Perhaps he seemed lost, she thought.";
   const twice = { ...written, sentence: unsure };
   expect(check(JSON.stringify(twice), [pages[0], unsure])).toBeNull();
@@ -473,6 +478,9 @@ test("a generated case is accepted only if it quotes the chapter", () => {
     { other: 2 },
     { other: 3 },
     { other: 0 },
+    { support: "Somebody came along the road." },
+    { support: "Then a lamp moved." },
+    { support: undefined },
     { claim: "" },
   ])
     expect(reply(bad)).toBeNull();
@@ -482,6 +490,25 @@ test("a generated case is accepted only if it quotes the chapter", () => {
   const passages = split(chapter);
   expect(passages.join(" ")).toBe(chapter.replace(/\s+/g, " "));
   expect(Math.max(...passages.map((p) => p.length))).toBeLessThan(700);
+});
+test("a saved case keeps two short quotations and not the chapter", () => {
+  const sentence = "Perhaps he left.";
+  const keep = (support: string, filler: string) =>
+    check(JSON.stringify({ ...written, sentence, support, other: 2 }), [
+      sentence + filler,
+      support,
+    ]);
+  const filler = " Rain fell.".repeat(50);
+  const saved = keep("x".repeat(200), filler);
+  expect(saved).toMatchObject({
+    passages: [sentence, "x".repeat(200)],
+    source: "A",
+  });
+  expect(JSON.stringify(saved)).not.toContain("Rain");
+  expect(keep("x".repeat(201), filler)).toBeNull();
+  // 16 + 80 characters are half of 192, which includes the space between passages.
+  expect(keep("x".repeat(80), "y".repeat(95))).not.toBeNull();
+  expect(keep("x".repeat(80), "y".repeat(94))).toBeNull();
 });
 test("a short chapter still gives two passages", () => {
   const chapter = "He slept on. ".repeat(47).trim();

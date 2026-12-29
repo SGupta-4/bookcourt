@@ -166,7 +166,19 @@ export async function openTrial(
   return { key, state: rows[0].state as State };
 }
 
-/** Commits `next` only if the stored version is still `expected`. Returns false when it is stale. */
+/**
+ * This reader's trial for an action, without writing anything. An unsaved published case starts blank.
+ * Returns null for an upload that is gone.
+ */
+export async function loadTrial(id: string) {
+  return (await readTrial(id)) ?? (uploadId.test(id) ? null : initial(id));
+}
+
+/**
+ * Commits `next` and renews the expiry, only if the stored version is still `expected`.
+ * A published case is not stored until its first step, so version 0 may also have no row.
+ * Returns false when it is stale.
+ */
 export async function saveTrial(
   key: string,
   id: string,
@@ -180,17 +192,34 @@ export async function saveTrial(
   }
   if (!sql) {
     const file = localFile(key, id);
-    if (readLocal<LocalTrial>(file)?.state.version !== expected) return false;
+    const saved = readLocal<LocalTrial>(file)?.state.version;
+    if ((saved ?? (uploadId.test(id) ? null : 0)) !== expected) return false;
     writeLocal<LocalTrial>(file, { expires: expiry(), state: next });
     return true;
   }
-  const rows = await sql`
-    UPDATE trial_progress
-    SET version = ${next.version}, state = ${JSON.stringify(next)}::jsonb,
-      expires_at = ${new Date(expiry()).toISOString()}
-    WHERE reader_key = ${key} AND book_id = ${book} AND edition_id = ${edition} AND case_id = ${id}
-      AND version = ${expected}
-    RETURNING version`;
+  const state = JSON.stringify(next);
+  const expires = new Date(expiry()).toISOString();
+  if (expected || uploadId.test(id)) {
+    const rows = await sql`
+      UPDATE trial_progress
+      SET version = ${next.version}, state = ${state}::jsonb, expires_at = ${expires}
+      WHERE reader_key = ${key} AND book_id = ${book} AND edition_id = ${edition} AND case_id = ${id}
+        AND version = ${expected} AND expires_at > now()
+      RETURNING version`;
+    return rows.length === 1;
+  }
+  const [, rows] = await sql.transaction([
+    sql`DELETE FROM trial_progress WHERE expires_at <= now()`,
+    sql`
+      INSERT INTO trial_progress
+        (reader_key, book_id, edition_id, case_id, case_revision, version, state, expires_at)
+      VALUES
+        (${key}, ${book}, ${edition}, ${id}, ${REVISION}, ${next.version}, ${state}::jsonb, ${expires})
+      ON CONFLICT (reader_key, book_id, edition_id, case_id)
+        DO UPDATE SET version = EXCLUDED.version, state = EXCLUDED.state, expires_at = EXCLUDED.expires_at
+        WHERE trial_progress.version = 0
+      RETURNING version`,
+  ]);
   return rows.length === 1;
 }
 
@@ -289,7 +318,7 @@ export async function saveRoom(next: Room) {
     UPDATE match_rooms
     SET version = ${next.version}, state = ${JSON.stringify(next)}::jsonb,
       expires_at = ${new Date(roomExpiry()).toISOString()}
-    WHERE code = ${next.code} AND version = ${next.version - 1}
+    WHERE code = ${next.code} AND version = ${next.version - 1} AND expires_at > now()
     RETURNING version`;
   return rows.length === 1;
 }
