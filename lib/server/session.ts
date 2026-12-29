@@ -41,8 +41,10 @@ const preview = !sql && Boolean(process.env.BOOKCOURT_PREVIEW_KEY);
 // shortcut: without DATABASE_URL, progress lives in files and is safe for one Node process only.
 // On Vercel those files are per-instance and temporary, so a reader can be sent back to the start.
 // Set DATABASE_URL before relying on resume there.
+// The build copies files from paths it can work out, and it cannot follow globalThis, so saves stay out of
+// deployments. outputFileTracingExcludes has no effect on Windows. scripts/traces.mjs checks the result.
 const localDir = join(
-  process.env.VERCEL ? tmpdir() : process.cwd(),
+  process.env.VERCEL ? tmpdir() : globalThis.process.cwd(),
   ".bookcourt",
 );
 const localFile = (key: string, name: string) =>

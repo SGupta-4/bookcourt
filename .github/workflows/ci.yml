@@ -29,6 +29,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # A stand-in for a reader's save. The build fails if it would be deployed.
+      - run: mkdir .bookcourt && echo '{}' > .bookcourt/ci.json
       # Builds the app, then tests it in the Chrome that the runner already has.
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v7
