@@ -57,7 +57,7 @@ npm run test:e2e
 
 The browser tests use Chrome. They build the app and serve it on ports 3100 and 3101 without your credentials, so they never call Sarvam or your database. The second server has a placeholder key, which the voice and upload tests need. Set `TEST_URL` to run against a deployment instead. If that deployment has `SARVAM_API_KEY` set, use a test environment, because objections and AI match turns are then sent to Sarvam.
 
-GitHub Actions runs the type check, unit tests and browser tests on each pull request and on `main`.
+GitHub Actions checks types and voice clips and runs the unit and browser tests on each pull request and on `main`.
 
 The edition script verifies the checksum of [Project Gutenberg eBook 84](https://www.gutenberg.org/ebooks/84), indexes the four letters and 24 chapters and extracts four exhibits. See the [edition manifest](content/books/frankenstein/pg84/edition.json) for anchors and the [Gutenberg license](https://www.gutenberg.org/policy/license.html) for redistribution terms. The source copy retains its license.
 
@@ -99,7 +99,9 @@ Three limits protect your Sarvam credits. Change them at the top of [session.ts]
 
 At a daily limit, matches use the built-in fallbacks. Suggestions, **Speak** and new uploads stop until the window resets. The server logs every failed Sarvam request as `Sarvam chat failed` or `Sarvam speech failed` with the reason, and never logs what readers wrote.
 
-Run `npm run voices -- --dry-run` to list clips. To generate them, export the key in the shell and run `npm run voices`. This spends Sarvam credits on one classification and the missing or changed Bulbul v4 Flash clips. Review the voices before deploying. The script stores WAV files under `content/voices`. The API serves only lines in the current hearing. Captions work without any generated files.
+Run `npm run voices -- --dry-run` to check each WAV and compare its saved hash with the current line and voice settings. The command lists any missing or outdated clips and exits with an error if any need regeneration. It needs no API key and spends no Sarvam credits.
+
+To generate clips, export the key in the shell and run `npm run voices`. This spends Sarvam credits on one classification and the missing or changed Bulbul v4 Flash clips. Review the voices before deploying. The script stores WAV files under `content/voices`. The API serves only lines in the current hearing. Captions work without any generated files.
 
 ## Scope
 
