@@ -28,15 +28,12 @@ export default function Room({
   code,
   seated,
   full,
-  join,
   ...match
 }: MatchCase & {
   code: string;
   /** This player's view, or null if they have no seat yet. */
   seated: RoomView | null;
   full: boolean;
-  /** The reader typed the code, so join without asking again. */
-  join: boolean;
 }) {
   const [v, set] = useState(seated);
   const [busy, setBusy] = useState(false);
@@ -44,7 +41,6 @@ export default function Room({
   const [copied, setCopied] = useState("");
   const [gone, setGone] = useState(false);
   const [taken, setTaken] = useState(full);
-  const joining = useRef(false);
   const version = useRef(seated?.version ?? -1);
   const api = "/api/rooms/" + code;
 
@@ -82,12 +78,6 @@ export default function Room({
       setBusy(false);
     }
   }
-  useEffect(() => {
-    // Two first requests without a cookie would count as two players.
-    if (joining.current || seated || full || !join) return;
-    joining.current = true;
-    act({ type: "JOIN" });
-  }, []);
 
   const turn = v && matchTurn(v.picks, v.args, v.votes);
   const polling = !!turn && !turn.done && !gone;
