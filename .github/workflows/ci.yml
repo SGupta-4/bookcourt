@@ -29,6 +29,8 @@ jobs:
       - run: npm run check
       - run: npm run voices -- --dry-run
       - run: npm test
+      # The browser tests use the production build, so only this step notices a broken `npm run dev`.
+      - run: npm run dev -- --port 3200 & curl -sSf --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:3200
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
