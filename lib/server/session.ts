@@ -63,6 +63,24 @@ function writeLocal<T extends { expires: number }>(file: string, row: T) {
   renameSync(`${file}.tmp`, file);
 }
 
+/** Deletes expired local saves. Anything it cannot read as one stays. */
+export function deleteExpired() {
+  if (sql || !existsSync(localDir)) return;
+  let failed = 0;
+  for (const name of readdirSync(localDir)) {
+    if (!/^[\w-]+\.[\w-]+\.json$/.test(name)) continue;
+    const file = join(localDir, name);
+    try {
+      const { expires } = JSON.parse(readFileSync(file, "utf8"));
+      if (typeof expires === "number" && expires <= Date.now()) rmSync(file);
+    } catch {
+      failed++;
+    }
+  }
+  // File names contain reader keys, so log only how many.
+  if (failed) console.error("Expired saves not checked:", failed);
+}
+
 type LocalTrial = { expires: number; state: State };
 const expiry = () => Date.now() + TTL_SECONDS * 1000;
 const hash = (token: string) =>
