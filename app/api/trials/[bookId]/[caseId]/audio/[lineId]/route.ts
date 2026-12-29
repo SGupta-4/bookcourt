@@ -26,7 +26,7 @@ export async function GET(
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "audio/wav",
-        "Cache-Control": "private, no-store",
+        "Cache-Control": "private, max-age=600",
         Vary: "Cookie",
       },
     });
