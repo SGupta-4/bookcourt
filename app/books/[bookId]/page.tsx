@@ -5,7 +5,7 @@ import {
   roomsAvailable,
   uploadsAvailable,
 } from "@/lib/server/session";
-import { caseIds } from "@/lib/shared/contracts";
+import { caseIds, hindiCase } from "@/lib/shared/contracts";
 import { initial, project } from "@/lib/server/engine";
 import { CaseLink } from "@/components/Frame";
 import { NewMatch } from "@/components/NewMatch";
@@ -19,6 +19,9 @@ export default async function Catalog({
   if ((await params).bookId !== "frankenstein") notFound();
   const trials = await Promise.all(
     caseIds.map(async (id) => project((await readTrial(id)) ?? initial(id))),
+  );
+  const hindi = project(
+    (await readTrial(hindiCase.caseId)) ?? initial(hindiCase.caseId),
   );
   const uploads = (await readUploads()).map(project);
   return (
@@ -55,6 +58,22 @@ export default async function Catalog({
         cases={caseIds.map((id, i) => ({ id, question: trials[i].question }))}
         rooms={roomsAvailable}
       />
+      <h2>Hindi book</h2>
+      <section className="paper case-row">
+        <div lang="hi">
+          <div className="kicker">
+            {hindi.title} · {hindi.author}
+          </div>
+          <h2>{hindi.question}</h2>
+          <p>भाग 3 और 4 · 1 hearing · 3 min</p>
+        </div>
+        <CaseLink
+          bookId={hindi.bookId}
+          id={hindi.caseId}
+          version={hindi.version}
+          complete={hindi.phase === "result"}
+        />
+      </section>
       {(uploadsAvailable || uploads.length > 0) && <h2>Your books</h2>}
       {uploads.map((t) => (
         <section className="paper case-row" key={t.caseId}>

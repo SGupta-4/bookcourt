@@ -166,6 +166,11 @@ h1 {
   font-weight: 500;
   margin: 5px 0 0 -3px;
 }
+/* Letter spacing breaks the line that joins Devanagari letters. */
+[lang="hi"],
+[lang="hi"] * {
+  letter-spacing: 0 !important;
+}
 h1.long {
   font-size: clamp(34px, 4vw, 54px);
   letter-spacing: -0.035em;

@@ -243,7 +243,7 @@ export function CaseLink({
           {version ? "Resume" : "Start"} <ArrowRight />
         </a>
       )}
-      {bookId !== "uploads" && (
+      {bookId === "frankenstein" && (
         <a className="minor" href={href + "/versus"}>
           Two players
         </a>

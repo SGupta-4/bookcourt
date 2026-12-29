@@ -2,6 +2,7 @@ import { test, expect, vi, afterEach } from "vitest";
 import { initial, project, transition, type State } from "@/lib/server/engine";
 import {
   actionSchema,
+  hindiCase,
   majority,
   matchSchema,
   type Argument,
@@ -602,6 +603,31 @@ test("an accepted answer scores however the model spelled it", () => {
       inference: 0,
     });
   }
+});
+test("the Hindi case plays to a full score with either verdict", () => {
+  const read = initial(hindiCase.caseId);
+  const heard = move(move(read, "PIN", { id: "N4" }), "MARK_READ");
+  const { challenge, verdicts, readings, questions } = project(heard);
+  for (const question of questions!.keys()) {
+    const { witness } = project(move(heard, "WITNESS", { question }));
+    const source = readings.find((p) => p.id === witness!.source)!;
+    expect(source.text).toContain(witness!.text);
+  }
+  const doubt = challenge!.words.find((w) => w.text === "कदाचित")!.id;
+  const won = move(heard, "OBJECT", { span: doubt, reason: "inferred_intent" });
+  const counters = verdicts.slice(0, 2).map((choice) => {
+    const done = project(
+      move(move(won, "PROCEED"), "RULE", {
+        choice,
+        reason: "यह केवल अनुमान है।",
+        answers: [],
+      }),
+    );
+    expect(done.phase).toBe("result");
+    expect(done.score!.every((row) => row.earned === row.max)).toBe(true);
+    return done.counter;
+  });
+  expect(counters[0]).not.toBe(counters[1]);
 });
 test("an uploaded case plays to a full score and survives a replay", () => {
   const upload: Upload = {
