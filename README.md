@@ -27,8 +27,8 @@ Judges choose between the two positions argued, so three votes always produce a 
 
 Choose **Browse cases**, then pick a PDF, EPUB or TXT file under **Your books**. Choose a chapter and select **Create case**. Sarvam 105B writes a question, both arguments and the feedback, which usually takes 20 to 45 seconds. The case then plays like Case 002: find the word that shows the witness is guessing, object and give a ruling.
 
-- **Reading the file:** the browser extracts the text, and the file is never uploaded. Only the chosen chapter's text goes to the server and Sarvam. The server saves the case and its two passages, not the chapter. To play another chapter, choose the file again.
-- **Checks:** the server refuses a case unless its quotation appears word for word in the chapter. The arguments and feedback are AI-written and can be wrong.
+- **Reading the file:** the browser extracts the text, and the file is never uploaded. Only the chosen chapter's text goes to the server and Sarvam. The server saves the case and two quotations, not the chapter. Each quotation is at most 200 characters, and together they are at most half of the chapter. To play another chapter, choose the file again.
+- **Checks:** the server refuses a case unless its quotations appear word for word in the chapter. The arguments and feedback are AI-written and can be wrong.
 - **Limits:** chapters over 12,000 characters are split into parts. Scanned PDFs without text and copy-protected EPUBs cannot be read.
 - **Privacy:** cases are private to one browser and expire after 90 days of inactivity. To delete one, open it and choose **Saved progress**.
 
