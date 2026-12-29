@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -103,6 +103,39 @@ test("a save based on an old version changes nothing", async () => {
   expect(await saveRoom({ ...room, version: 1 })).toBe(true);
   expect(await saveRoom({ ...room, version: 1, started: true })).toBe(false);
   expect((await readRoom("ABC234"))!.started).toBe(false);
+});
+test("only a step that is accepted saves a case or renews it", async () => {
+  const { readTrial, saveTrial, ensureReader } = await load();
+  const { POST } =
+    await import("@/app/api/trials/[bookId]/[caseId]/action/route");
+  const step = async (version: number, type: string) => {
+    const body = JSON.stringify({ version, type, payload: {} });
+    return (await POST(post(body), params("frankenstein", "bedside"))).status;
+  };
+  expect(await step(0, "PASS")).toBe(422);
+  expect(await step(4, "MARK_READ")).toBe(409);
+  expect(await readTrial("bedside")).toBeNull();
+  const both = [step(0, "MARK_READ"), step(0, "MARK_READ")];
+  expect((await Promise.all(both)).sort()).toEqual([200, 409]);
+
+  const now = Date.now();
+  const saved = (await readTrial("bedside"))!;
+  const file = join(
+    dir,
+    ".bookcourt",
+    (await ensureReader()) + ".bedside.json",
+  );
+  const before = readFileSync(file, "utf8");
+  vi.spyOn(Date, "now").mockReturnValue(now + 60000);
+  expect(await step(0, "MARK_READ")).toBe(409);
+  expect(await step(1, "NEXT_READING")).toBe(422);
+  expect(readFileSync(file, "utf8")).toBe(before);
+
+  // An expired case starts again, and a late save cannot bring the old one back.
+  vi.spyOn(Date, "now").mockReturnValue(now + 91 * 24 * 60 * 60 * 1000);
+  const late = { ...saved, version: 2 };
+  expect(await saveTrial(await ensureReader(), "bedside", 1, late)).toBe(false);
+  expect(await step(0, "MARK_READ")).toBe(200);
 });
 test("an upload belongs to one reader and stays deleted", async () => {
   const {
