@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { initial, project } from "@/lib/server/engine";
+import { uploadId } from "@/lib/shared/contracts";
 import { interpret } from "@/lib/server/sarvam";
 import {
   allowModelRequest,
@@ -21,7 +22,9 @@ export async function POST(request: Request, context: TrialContext) {
   const body = schema.safeParse(await request.json().catch(() => null));
   if (!body.success) return reply({ error: "Invalid objection" }, 400);
 
-  const snapshot = project((await readTrial(id)) ?? initial(id));
+  const state = await readTrial(id);
+  if (!state && uploadId.test(id)) return reply({ error: "Unknown case" }, 404);
+  const snapshot = project(state ?? initial(id));
   if (body.data.version !== snapshot.version) return reply(snapshot, 409);
   const { challenge, readings } = snapshot;
   if (challenge?.id !== body.data.claimId) return reply(snapshot, 422);
