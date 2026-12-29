@@ -126,6 +126,30 @@ test("reads EPUBs with picture headings, a picture cover and loose markup", asyn
     "Chapter 4",
   ]);
 });
+test("a chapter with one sentence is refused before it is sent", async ({
+  page,
+}) => {
+  let sent = 0;
+  await page.route("**/api/uploads", (route) => {
+    sent++;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  const text = [
+    "Chapter 1",
+    "on and ".repeat(120),
+    "Chapter 2",
+    ...lines("Anna"),
+  ];
+  await choose(page, "gate.txt", Buffer.from(text.join("\n")));
+  const alert = page.locator(".upload [role=alert]");
+  await page.getByRole("button", { name: "Create case" }).click();
+  await expect(alert).toContainText("at least two sentences");
+  expect(sent).toBe(0);
+  await page.getByLabel("Chapter").selectOption("Chapter 2");
+  await page.getByRole("button", { name: "Create case" }).click();
+  await expect(alert).toContainText("daily limit");
+  expect(sent).toBe(1);
+});
 test("says when the daily limit is used up", async ({ page }) => {
   await page.route("**/api/uploads", (route) =>
     route.fulfill({ status: 503, json: {} }),

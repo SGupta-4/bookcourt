@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -343,6 +343,23 @@ test("only short recordings are sent, and the daily limit has its own answer", a
     JSON.stringify({ expires: Date.now() + 60000, count: 500 }),
   );
   expect(await send(10, "audio/webm")).toBe(503);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+test("a chapter that cannot make a case costs nothing", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetch = vi.fn(async () => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  const { POST } = await import("@/app/api/uploads/route");
+  const send = async (text: string) => {
+    const book = { title: "T", author: "", chapter: "1", text };
+    return (await POST(post(JSON.stringify(book)))).status;
+  };
+  expect(await send("a ".repeat(400))).toBe(400);
+  expect(await send("\u200b".repeat(700))).toBe(400);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(existsSync(join(dir, ".bookcourt"))).toBe(false);
+  expect(await send("He slept on. ".repeat(47))).toBe(502);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 test("an uploaded chapter has a length limit", () => {

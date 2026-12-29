@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { BookError, OPENING, readBook, type Book } from "@/lib/client/book";
 import type { UploadRequest } from "@/lib/shared/contracts";
+import { split } from "@/lib/shared/text";
 
 export function UploadForm() {
   const [book, setBook] = useState<Book | null>(null);
@@ -40,6 +41,10 @@ export function UploadForm() {
   async function create() {
     const { title, author, chapters } = book!;
     const { title: chapter, text } = chapters[index];
+    if (split(text).length < 2)
+      return fail(
+        "This chapter needs at least two sentences. Choose another chapter.",
+      );
     setBusy(true);
     fail("");
     say("Writing your case. This can take up to a minute…");
