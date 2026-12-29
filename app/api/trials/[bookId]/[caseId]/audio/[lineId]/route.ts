@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { audioPath } from "@/lib/server/audio";
 import { project } from "@/lib/server/engine";
 import { readTrial, reply } from "@/lib/server/session";
-import { caseIds } from "@/lib/shared/contracts";
+import { isPublished } from "@/lib/shared/contracts";
 
 export async function GET(
   _: Request,
@@ -11,10 +11,9 @@ export async function GET(
   }: { params: Promise<{ bookId: string; caseId: string; lineId: string }> },
 ) {
   const { bookId, caseId, lineId } = await params;
-  const id = caseIds.find((c) => c === caseId);
   const missing = () => reply({ error: "Unavailable" }, 404);
-  if (bookId !== "frankenstein" || !id) return missing();
-  const state = await readTrial(id);
+  if (!isPublished(bookId, caseId)) return missing();
+  const state = await readTrial(caseId);
   if (!state) return missing();
   const view = project(state);
   const line = [...(view.lines ?? []), view.witness].find(
@@ -22,7 +21,7 @@ export async function GET(
   );
   if (!line) return missing();
   try {
-    const bytes = await readFile(audioPath(id, line));
+    const bytes = await readFile(audioPath(caseId, line));
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "audio/wav",

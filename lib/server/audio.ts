@@ -1,15 +1,14 @@
 import "server-only";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { Line } from "@/lib/shared/contracts";
+import { hindiCase, type Line } from "@/lib/shared/contracts";
 
 export function audioPath(caseId: string, line: Line) {
   return join(
     process.cwd(),
     "content",
     "voices",
-    "frankenstein",
-    "pg84",
+    caseId === hindiCase.caseId ? hindiCase.bookId : "frankenstein/pg84",
     caseId,
     "1",
     line.id + ".wav",

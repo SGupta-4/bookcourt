@@ -15,7 +15,7 @@ import { neon } from "@neondatabase/serverless";
 import { cookies, headers as requestHeaders } from "next/headers";
 import { clearPreview, readPreview, savePreview } from "./preview";
 import { initial, type State } from "@/lib/server/engine";
-import { caseIds, uploadId } from "@/lib/shared/contracts";
+import { hindiCase, isPublished, uploadId } from "@/lib/shared/contracts";
 import type { Room } from "./room";
 import type { Upload } from "./upload";
 
@@ -25,7 +25,11 @@ const EDITION = "pg84";
 const UPLOADS = "uploads";
 /** The book and edition columns for a case. Uploads have one edition: the reader's file. */
 const shelf = (id: string) =>
-  uploadId.test(id) ? [UPLOADS, "1"] : [BOOK, EDITION];
+  uploadId.test(id)
+    ? [UPLOADS, "1"]
+    : id === hindiCase.caseId
+      ? [hindiCase.bookId, "1"]
+      : [BOOK, EDITION];
 // shortcut: only one revision exists, so loads ignore case_revision. Compare it once a second one ships.
 const REVISION = "1";
 const TTL_SECONDS = 90 * 24 * 60 * 60;
@@ -445,6 +449,6 @@ export async function resolveCase(request: Request, { params }: TrialContext) {
   const known =
     bookId === UPLOADS
       ? uploadId.test(caseId) && (await readTrial(caseId))
-      : bookId === BOOK && caseIds.some((published) => published === caseId);
+      : isPublished(bookId, caseId);
   return known ? caseId : reply({ error: "Unknown case" }, 404);
 }

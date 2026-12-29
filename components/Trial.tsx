@@ -19,7 +19,12 @@ import {
   Bookmark,
 } from "lucide-react";
 import { send as post } from "@/lib/client/send";
-import type { Action, Reason, Snapshot } from "@/lib/shared/contracts";
+import {
+  hindiCase,
+  type Action,
+  type Reason,
+  type Snapshot,
+} from "@/lib/shared/contracts";
 import { Modal } from "./Frame";
 import { Hearing, Ruling, Choices, Results } from "./Hearing";
 
@@ -50,7 +55,9 @@ function Banner({ view: v }: { view: Snapshot }) {
         <div className="kicker case-no">
           {v.bookId === "uploads"
             ? "Your book"
-            : "Case 00" + (v.total === 2 ? "1" : "2")}
+            : v.bookId === hindiCase.bookId
+              ? "Hindi book"
+              : "Case 00" + (v.total === 2 ? "1" : "2")}
         </div>
         <h1 className={v.title.length > 16 ? "long" : undefined}>{v.title}</h1>
         {v.author && <div className="author">by {v.author}</div>}
@@ -334,6 +341,9 @@ export default function Trial({ initial }: { initial: Snapshot }) {
   const sync = useRef(false);
   const api = `/api/trials/${v.bookId}/${v.caseId}`;
   const uploaded = v.bookId === "uploads";
+  const frankenstein = v.bookId === "frankenstein";
+  // Covers the English controls too, because Hindi voices and fonts handle both scripts.
+  const lang = v.bookId === hindiCase.bookId ? "hi" : undefined;
   useEffect(() => {
     setBusy(false);
     const reset = (e: PageTransitionEvent) => {
@@ -407,7 +417,7 @@ export default function Trial({ initial }: { initial: Snapshot }) {
   }
   const key = v.phase + v.index;
   return (
-    <main className="wrap">
+    <main className="wrap" lang={lang}>
       <Banner view={v} />
       <div className="layout">
         <article
@@ -497,7 +507,7 @@ export default function Trial({ initial }: { initial: Snapshot }) {
           {v.phase === "result" && (
             <>
               <Results {...controls} />
-              {!uploaded && <Continue />}
+              {frankenstein && <Continue />}
             </>
           )}
         </article>
@@ -515,7 +525,7 @@ export default function Trial({ initial }: { initial: Snapshot }) {
       <footer>
         <span>
           <ScrollText />
-          {uploaded ? v.credit : "Mary Shelley · Project Gutenberg #84"}
+          {frankenstein ? "Mary Shelley · Project Gutenberg #84" : v.credit}
         </span>
         <button onClick={() => show("privacy")}>Saved progress</button>
       </footer>
@@ -585,7 +595,9 @@ export default function Trial({ initial }: { initial: Snapshot }) {
               </button>
             </>
           ) : (
-            <Evidence {...controls} focus={drawer} />
+            <div lang={lang}>
+              <Evidence {...controls} focus={drawer} />
+            </div>
           )}
         </Modal>
       )}

@@ -1,14 +1,16 @@
 import "server-only";
 import edition from "@/content/books/frankenstein/pg84/edition.json";
-import type {
-  Action,
-  CaseId,
-  Phase,
-  Reason,
-  Ruling,
-  Snapshot,
-  Line,
-  Passage,
+import daroga from "@/content/books/namak-ka-daroga/edition.json";
+import {
+  hindiCase,
+  type Action,
+  type CaseId,
+  type Phase,
+  type Reason,
+  type Ruling,
+  type Snapshot,
+  type Line,
+  type Passage,
 } from "@/lib/shared/contracts";
 import { plain } from "@/lib/shared/text";
 import type { Upload } from "./upload";
@@ -159,7 +161,77 @@ const frankenstein = {
   analysis: "Victor saw a hand. What it meant was his interpretation.",
   cited: "Cited the gesture",
 };
-const cases: Record<CaseId, Case> = {
+const darogaIds = Object.keys(daroga.exhibits);
+const [, , darogaSaw, darogaGuess] = daroga.exhibits.N4.split(/(?<=।) /);
+const darogaClaim =
+  "यह अकड़ हार और तानों की देन है। मुकदमा जीत जाते तो वंशीधर इस तरह न चलते।";
+export const hindi: Case = {
+  bookId: hindiCase.bookId,
+  title: daroga.title,
+  author: daroga.author,
+  credit: "प्रेमचंद, नमक का दारोगा · सप्तसरोज (1917), विकिस्रोत",
+  account: "कथावाचक का बयान",
+  question: "क्या वंशीधर में अकड़ मुकदमा हारने से ही आई?",
+  verdicts: ["साबित", "साबित नहीं", "अनिश्चित"],
+  list: [
+    {
+      id: "daroga",
+      ids: darogaIds,
+      hearing: { id: "h1", after: "daroga", exhibits: darogaIds },
+    },
+  ],
+  passages: Object.fromEntries(
+    Object.entries(daroga.exhibits).map(([id, text]) => [
+      id,
+      { id, text, narrator: "कथावाचक", chapter: "भाग 3 और 4" },
+    ]),
+  ),
+  context:
+    "वंशीधर नमक विभाग के नए दारोगा हैं। पहले अंश में वे रईस पंडित अलोपीदीन को नमक की चोरी में पकड़ते हैं। दूसरे अंश में अदालत पंडित जी को छोड़ चुकी है और वंशीधर को ही उद्दंड ठहरा चुकी है।",
+  lines: [
+    {
+      id: "doubt",
+      speaker: "Prosecution",
+      source: "N3",
+      text: "घाट पर वंशीधर हारे नहीं थे, फिर भी कड़ककर बोले थे। जीतकर वे कैसे चलते, यह किसने देखा?",
+    },
+    { id: "claim", speaker: "Defense", source: "N4", text: darogaClaim },
+  ],
+  questions: ["अदालत के बाहर क्या हुआ?", "जीत जाते तो वंशीधर कैसे चलते?"],
+  testimony: [darogaSaw, darogaGuess].map((text, i) => ({
+    id: "witness-" + i,
+    speaker: "कथावाचक",
+    source: "N4",
+    text,
+  })),
+  challenge: {
+    id: "claim",
+    claim: darogaClaim,
+    witness: "कथावाचक",
+    source: "N4",
+    labels: {
+      inferred_intent: "यह केवल अनुमान है",
+      fear: "वंशीधर आहत थे",
+      observation: "गवाह ने क्या देखा?",
+    },
+  },
+  sentence: darogaGuess,
+  marker: "कदाचित",
+  hints: {
+    inferred_intent: "कौन-सा शब्द बताता है कि गवाह को पूरा यकीन नहीं है?",
+    fear: "इससे वंशीधर के मन का हाल पता चलता है। कौन-सा शब्द बताता है कि गवाह को पूरा यकीन नहीं है?",
+    observation: "गवाह के शब्द ध्यान से पढ़िए। कौन-सी बात उसने देखी नहीं, केवल सोची है?",
+  },
+  analysis:
+    "गवाह ने वंशीधर को अकड़कर चलते देखा। जीतकर वे कैसे चलते, यह केवल उसका अनुमान है।",
+  cited: "Cited a passage from the arguments",
+  counters: [
+    "घाट पर वंशीधर हारे नहीं थे, फिर भी कड़ककर बोले थे। क्या यह अकड़ पहले से नहीं थी?",
+    "गवाह कहता है कि हर ताना उनकी गर्वाग्नि को भड़का रहा था। क्या इसमें हार का कोई हाथ नहीं?",
+  ],
+};
+const cases: Record<CaseId | typeof hindiCase.caseId, Case> = {
+  [hindiCase.caseId]: hindi,
   abandonment: {
     ...frankenstein,
     question:
@@ -258,7 +330,7 @@ function uploadedCase(u: Upload): Case {
   };
 }
 const caseOf = (s: State) =>
-  s.upload ? uploadedCase(s.upload) : cases[s.caseId as CaseId];
+  s.upload ? uploadedCase(s.upload) : cases[s.caseId as keyof typeof cases];
 /** Words joined by a dash are separate, so "came—perhaps—to" gives three. */
 export const tokens = (sentence: string) =>
   sentence.split(/ |(?<=[—–]|--)(?! )/);

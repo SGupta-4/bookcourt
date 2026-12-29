@@ -1,21 +1,28 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { dirname } from "node:path";
+import { audioPath } from "../lib/server/audio";
 import {
   argumentsByCase,
+  hindi,
   initial,
   later,
   project,
   testimony,
   transition,
 } from "../lib/server/engine";
-import { caseIds } from "../lib/shared/contracts";
+import { caseIds, hindiCase } from "../lib/shared/contracts";
 import { interpret } from "../lib/server/sarvam";
 
 const personas: Record<string, string> = {
   Prosecution: "simran_en_narration",
   Defense: "shubh_en_audiobook",
   Victor: "rustom_en_suspense",
+};
+const hindiPersonas: Record<string, string> = {
+  Prosecution: "simran_hi_narration",
+  Defense: "shubh_hi_stories_mixed",
+  कथावाचक: "ratan_hi_documentary",
 };
 async function run() {
   const key = process.env.SARVAM_API_KEY;
@@ -35,24 +42,27 @@ async function run() {
     console.log("Objection classified as", result);
   }
   const cache = new Map<string, Buffer>();
-  for (const id of caseIds) {
-    const dir = join("content/voices/frankenstein/pg84", id, "1");
-    const lines = [
-      ...argumentsByCase[id],
-      ...testimony,
-      ...(id === "abandonment" ? later : []),
-    ];
+  for (const id of [...caseIds, hindiCase.caseId]) {
+    const isHindi = id === hindiCase.caseId;
+    const cast = isHindi ? hindiPersonas : personas;
+    const lines = isHindi
+      ? [...hindi.lines, ...hindi.testimony]
+      : [
+          ...argumentsByCase[id],
+          ...testimony,
+          ...(id === "abandonment" ? later : []),
+        ];
     for (const line of lines) {
       const body = JSON.stringify({
         model: "bulbul:v4-flash",
-        language_code: "en-IN",
-        speaker: personas[line.speaker],
+        language_code: isHindi ? "hi-IN" : "en-IN",
+        speaker: cast[line.speaker],
         text: line.text,
         output_audio_codec: "wav",
       });
       const digest = createHash("sha256").update(body).digest("hex");
-      const path = join(dir, line.id + ".wav");
-      console.log(id, line.id, personas[line.speaker]);
+      const path = audioPath(id, line);
+      console.log(id, line.id, cast[line.speaker]);
       const saved = await readFile(path + ".sha256", "utf8").catch(() => null);
       if (saved === digest) {
         const bytes = await readFile(path).catch(() => null);
@@ -92,7 +102,7 @@ async function run() {
           throw Error("Invalid WAV");
         cache.set(digest, audio);
       }
-      await mkdir(dir, { recursive: true });
+      await mkdir(dirname(path), { recursive: true });
       await writeFile(path, audio);
       await writeFile(path + ".sha256", digest);
     }

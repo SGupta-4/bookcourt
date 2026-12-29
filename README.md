@@ -8,6 +8,8 @@ The defense says the creature tried to attack Victor. Which word in Mary Shelley
 
 Case 001 uses selected scenes from Chapters 5 and 12. The second scene opens only after a provisional ruling and an explicit choice to continue. Case 002 ends at the bedside. Within a hearing, readers can go back to the reading or the arguments. Going back before answering the recall question counts as assisted recall. Scores reward evidence and reasoning. Either verdict can earn full credit.
 
+The case list also has a Hindi case from Premchand's *Namak ka Daroga* (1917). The honest inspector Vanshidhar leaves court with a proud stride after losing. Did defeat make him proud? The passages, arguments and verdicts are in Hindi, and the buttons are in English. It is a single hearing for one player, with Hindi voices.
+
 ## Play with two people
 
 Choose **Browse cases**, then pick a case under **Two players** or choose **Two players** next to a case. Each player picks prosecution lawyer, defense lawyer or judge. The match covers the opening scene.
@@ -43,7 +45,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The home page introduces the game, and **Start game** opens the case list. Both Frankenstein cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. It deletes expired saves when it starts and then once an hour. Use this mode with a single local server.
+Open [localhost:3000](http://localhost:3000). The home page introduces the game, and **Start game** opens the case list. Both Frankenstein cases and the Hindi case work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. It deletes expired saves when it starts and then once an hour. Use this mode with a single local server.
 
 ## Run the checks
 
@@ -67,6 +69,8 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm test
 GitHub Actions checks types and voice clips and runs the unit, database and browser tests on each pull request and on `main`.
 
 The edition script verifies the checksum of [Project Gutenberg eBook 84](https://www.gutenberg.org/ebooks/84), indexes the four letters and 24 chapters and extracts four exhibits. See the [edition manifest](content/books/frankenstein/pg84/edition.json) for anchors and the [Gutenberg license](https://www.gutenberg.org/policy/license.html) for redistribution terms. The source copy retains its license.
+
+The two passages in the Hindi case come from the public-domain collection *Saptasaroj* on [Hindi Wikisource](https://hi.wikisource.org/wiki/सप्तसरोज/नमक_का_दारोगा) and were checked against its page scans. The wording is unchanged and the spacing is modern. See the [edition file](content/books/namak-ka-daroga/edition.json).
 
 ## Configure storage
 
@@ -112,6 +116,6 @@ To generate clips, export the key in the shell and run `npm run voices`. This sp
 
 ## Scope
 
-Frankenstein has two edited cases. Uploaded books play alone, with one hearing per case and no audio. The schedule tests cover additional reading arrangements. Full-book reading, more edited titles, revision migration and reader pilot results are pending.
+Frankenstein has two edited cases and *Namak ka Daroga* has one. Uploaded books play alone, with one hearing per case and no audio. The schedule tests cover additional reading arrangements. Full-book reading, more edited titles, revision migration and reader pilot results are pending.
 
 Created in [T3 Code](https://t3.codes).

@@ -1,7 +1,17 @@
 import { z } from "zod";
 
+/** The Frankenstein cases, which one or two people can play. */
 export const caseIds = ["abandonment", "bedside"] as const;
 export type CaseId = (typeof caseIds)[number];
+/** Plays alone, because AI match turns are written for the Frankenstein scenes. */
+export const hindiCase = {
+  bookId: "namak-ka-daroga",
+  caseId: "vanshidhar",
+} as const;
+export const isPublished = (bookId: string, caseId: string) =>
+  bookId === hindiCase.bookId
+    ? caseId === hindiCase.caseId
+    : bookId === "frankenstein" && caseIds.some((id) => id === caseId);
 export type Phase = "read" | "hearing" | "rule" | "pause" | "recall" | "result";
 export type Passage = {
   id: string;
@@ -25,7 +35,7 @@ export type Question = { prompt: string; choices: string[] };
 export type Snapshot = {
   version: number;
   bookId: string;
-  /** A CaseId, or an uploadId for a reader's own book. */
+  /** A CaseId, the Hindi case's ID, or an uploadId for a reader's own book. */
   caseId: string;
   /** Sarvam is configured, for suggestions and voice. */
   live: boolean;

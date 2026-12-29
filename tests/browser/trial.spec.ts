@@ -106,7 +106,10 @@ test("short case has a final ruling and its own replay", async ({ page }) => {
     page.getByText("Hear the arguments", { exact: true }),
   ).toBeVisible();
   await chooseLink(page, "Browse cases");
-  await chooseLink(page, "Start");
+  await page
+    .locator(".case-row", { hasText: "Did Victor witness" })
+    .getByRole("link", { name: "Start" })
+    .click();
   await challenge(page);
   await choose(page, "Unsupported");
   await page.locator("textarea").fill("We cannot infer his intent.");
@@ -281,6 +284,55 @@ test("the phone evidence button stays below the hearing", async ({ page }) => {
   const panel = (await page.getByRole("article").boundingBox())!;
   const pill = (await page.locator(".phone-evidence").boundingBox())!;
   expect(pill.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+});
+test("the Hindi case plays from the case list and keeps its result", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/books/frankenstein");
+  const row = page.locator(".case-row", { hasText: "नमक का दारोगा" });
+  await expect(row.getByRole("link", { name: "Two players" })).toHaveCount(0);
+  await row.getByRole("link", { name: "Start" }).click();
+  await page.locator(".passage", { hasText: "कदाचित" }).click();
+  const clip = "/api/trials/namak-ka-daroga/vanshidhar/audio/";
+  expect((await page.request.get(clip + "claim")).status()).toBe(404);
+  await choose(page, "I’ve read this scene");
+  await expect(page.getByText("Captions only")).toHaveCount(0);
+  await page.getByRole("button", { name: "Listen" }).first().click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  for (const question of [0, 1]) {
+    await choose(
+      page,
+      question ? "जीत जाते तो वंशीधर कैसे चलते?" : "Ask the witness",
+    );
+    if (!question) await choose(page, "अदालत के बाहर क्या हुआ?");
+    await expect(
+      page
+        .locator(".speech", { hasText: "Verbatim" })
+        .getByRole("button", { name: "Listen" }),
+    ).toBeVisible();
+    const res = await page.request.get(clip + "witness-" + question);
+    expect(res.headers()["content-type"]).toBe("audio/wav");
+  }
+  await choose(page, "Object");
+  await choose(page, "कदाचित");
+  await choose(page, "यह केवल अनुमान है");
+  await choose(page, "Submit objection");
+  await expect(page.getByText("Objection sustained")).toBeVisible();
+  await choose(page, "Give a ruling");
+  await choose(page, "साबित नहीं");
+  await page.locator("#reason").fill("यह केवल अनुमान है।");
+  await choose(page, "Save final ruling");
+  await expect(page.getByText("Reasoning score · 4 / 4")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Reasoning score · 4 / 4")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  const versus = await page.goto("/books/namak-ka-daroga/vanshidhar/versus");
+  expect(versus!.status()).toBe(404);
 });
 test("missing pages offer a way back", async ({ page }) => {
   const res = await page.goto("/books/frankenstein/unknown");
