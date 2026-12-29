@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -328,6 +336,43 @@ test("players who act together pay for each AI turn once", async () => {
   await calls(4);
   release();
   expect((await (await retried).json()).votes).toHaveLength(3);
+});
+test("expired local saves are deleted and everything else stays", async () => {
+  const { createRoom, createUpload, deleteExpired, ensureReader, openTrial } =
+    await load();
+  deleteExpired();
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { newRoom } = await import("@/lib/server/room");
+  const saves = join(dir, ".bookcourt");
+  await openTrial("bedside");
+  await createUpload(upload);
+  await createRoom(newRoom("ABC234", "bedside", await ensureReader()));
+  const past = JSON.stringify({ expires: Date.now(), count: 1 });
+  writeFileSync(join(saves, "site.model.json"), past);
+  const kept = {
+    "site.model.json.tmp": past,
+    "notes.json": past,
+    "a.broken.json": "{",
+    "a.other.json": "{}",
+  };
+  for (const [name, text] of Object.entries(kept))
+    writeFileSync(join(saves, name), text);
+  mkdirSync(join(saves, "a.folder.json"));
+
+  deleteExpired();
+  const left = [...Object.keys(kept), "a.folder.json"].sort();
+  expect(readdirSync(saves)).toHaveLength(left.length + 3);
+  expect(errors).toHaveBeenLastCalledWith("Expired saves not checked:", 2);
+  // A match lasts a day and a trial 90 days.
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now");
+  const day = 24 * 60 * 60 * 1000;
+  clock.mockReturnValue(now + 2 * day);
+  deleteExpired();
+  expect(readdirSync(saves)).toHaveLength(left.length + 2);
+  clock.mockReturnValue(now + 91 * day);
+  deleteExpired();
+  expect(readdirSync(saves).sort()).toEqual(left);
 });
 test("a reader gets ten model requests a minute", async () => {
   const { allowModelRequest, startReader } = await load();
