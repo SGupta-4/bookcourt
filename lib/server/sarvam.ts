@@ -45,7 +45,11 @@ export async function chat(
       report("chat", "HTTP " + res.status);
       return null;
     }
-    return (await res.json()).choices[0].message.content;
+    return z
+      .string()
+      .trim()
+      .min(1)
+      .parse((await res.json()).choices[0].message.content);
   } catch (e) {
     report("chat", e);
     return null;

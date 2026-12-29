@@ -7,8 +7,8 @@ import {
   type Argument,
 } from "@/lib/shared/contracts";
 import { resolve } from "@/lib/server/scope";
-import { interpret, transcribe } from "@/lib/server/sarvam";
-import { check, split, type Upload } from "@/lib/server/upload";
+import { chat, interpret, transcribe } from "@/lib/server/sarvam";
+import { check, split, writeCase, type Upload } from "@/lib/server/upload";
 import { argue, judge } from "@/lib/server/match";
 
 // Faked model calls must not use up the real daily limit.
@@ -392,6 +392,40 @@ test("AI turns see only the opening scene and invalid replies fall back", async 
   // A failed judge is asked again instead of deciding by word matching.
   answer(reason + " [Insufficient evidence]");
   expect(await judge("abandonment", [weak, strong])).toBeNull();
+});
+test("a reply without text counts as a failure and is not logged", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const answer = (body: unknown) =>
+    vi.stubGlobal("fetch", async () => Response.json(body));
+  const content = (content: unknown) => ({
+    choices: [{ message: { content } }],
+  });
+  const structured = content([{ type: "text", text: "secret" }]);
+  for (const body of [
+    null,
+    {},
+    { choices: [] },
+    { choices: [{}] },
+    content(null),
+    content(0),
+    content(" "),
+    content({ text: "secret" }),
+    structured,
+  ]) {
+    answer(body);
+    expect(await chat("", {}, 1000, {}), JSON.stringify(body)).toBeNull();
+  }
+  expect((await argue("abandonment", "Defense")).by).toMatch(/scripted/);
+  expect(await judge("abandonment", [weak, strong])).toBeNull();
+  expect(await interpret("Proof?", ...gesture)).toBeNull();
+  const book = { title: "T", author: "", chapter: "1" };
+  const text = "Perhaps she ran. ".repeat(70);
+  expect(await writeCase({ ...book, text })).toBeNull();
+  expect(JSON.stringify(errors.mock.calls)).not.toContain("secret");
+  answer(content(" Yes. "));
+  expect(await chat("", {}, 1000, {})).toBe("Yes.");
+  errors.mockRestore();
 });
 test("match turns reject later evidence and missing arguments", () => {
   for (const body of [
