@@ -136,6 +136,42 @@ test("an upload belongs to one reader and stays deleted", async () => {
   expect(await readTrial(id)).toBeNull();
   expect(await readUploads()).toEqual([]);
 });
+test("an upload deleted while parsing an objection cannot use model quota", async () => {
+  const { createUpload, deleteTrial, readTrial, allowModelRequest } =
+    await load();
+  const { POST } =
+    await import("@/app/api/trials/[bookId]/[caseId]/interpret/route");
+  const id = await createUpload(upload);
+  const context = params("uploads", id);
+  const body = { version: 0, claimId: "claim", text: "What proof?" };
+  const owner = jar;
+  jar = new Map();
+  expect((await POST(post(JSON.stringify(body)), context)).status).toBe(404);
+  jar = owner;
+  const foreign = post(JSON.stringify(body), { origin: "https://example.org" });
+  expect((await POST(foreign, context)).status).toBe(403);
+
+  const request = post("");
+  request.json = async () => {
+    await deleteTrial(id);
+    return body;
+  };
+  const response = await POST(request, context);
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: "Unknown case" });
+  expect(await readTrial(id)).toBeNull();
+  for (let i = 0; i < 10; i++) expect(await allowModelRequest()).toBe(true);
+});
+test("an unsaved published case still returns its initial snapshot", async () => {
+  const { POST } =
+    await import("@/app/api/trials/[bookId]/[caseId]/interpret/route");
+  const request = post(
+    JSON.stringify({ version: 0, claimId: "x", text: "Why?" }),
+  );
+  const response = await POST(request, params("frankenstein", "bedside"));
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ version: 0, phase: "read" });
+});
 test("a reader gets ten model requests a minute", async () => {
   const { allowModelRequest, ensureReader } = await load();
   expect(await allowModelRequest()).toBe(false);
