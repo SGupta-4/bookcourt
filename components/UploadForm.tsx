@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { BookError, OPENING, readBook, type Book } from "@/lib/client/book";
+import { send } from "@/lib/client/send";
 import type { UploadRequest } from "@/lib/shared/contracts";
 import { split } from "@/lib/shared/text";
 
@@ -50,7 +51,7 @@ export function UploadForm() {
     say("Writing your case. This can take up to a minute…");
     try {
       const body: UploadRequest = { title, author, chapter, text };
-      const res = await fetch("/api/uploads", {
+      const res = await send("/api/uploads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

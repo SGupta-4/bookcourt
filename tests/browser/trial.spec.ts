@@ -154,6 +154,8 @@ test("rejects sealed evidence, stale writes and cross-origin actions", async ({
 }) => {
   const action = (type: string, payload = {}, version = 0) =>
     request.post(api + "/action", { data: { version, type, payload } });
+  expect((await action("MARK_READ")).status()).toBe(428);
+  await request.post("/api/reader");
   expect((await request.get(api + "/audio/care")).status()).toBe(404);
   expect((await action("PIN", { id: "E12A" })).status()).toBe(422);
   expect((await action("NEXT_READING", { chapter: 12 })).status()).toBe(400);
@@ -171,6 +173,34 @@ test("rejects sealed evidence, stale writes and cross-origin actions", async ({
   await request.delete(api);
   const restarted = await (await request.post(api)).json();
   expect(restarted.phase).toBe("read");
+});
+test("two tabs that start together belong to one reader", async ({
+  context,
+}) => {
+  const tabs = [await context.newPage(), await context.newPage()];
+  let asked = 0;
+  // Hold the first tab's cookie until the second tab needs one too.
+  let refused = 0;
+  await context.route("**/action", async (route) => {
+    const res = await route.fetch();
+    if (res.status() === 428) refused++;
+    await route.fulfill({ response: res });
+  });
+  await context.route("**/api/reader", async (route) => {
+    asked++;
+    await expect.poll(() => refused).toBe(2);
+    await route.continue();
+  });
+  await tabs[0].goto("/books/frankenstein/abandonment");
+  await tabs[1].goto("/books/frankenstein/bedside");
+  await Promise.all(tabs.map((tab) => choose(tab, "I’ve read this scene")));
+  for (const tab of tabs) {
+    const heard = tab.getByRole("button", { name: "Ask the witness" });
+    await expect(heard).toBeVisible();
+    await tab.reload();
+    await expect(heard).toBeVisible();
+  }
+  expect(asked).toBe(2);
 });
 test("a save whose reply is lost keeps the written ruling", async ({
   page,

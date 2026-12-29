@@ -1,7 +1,8 @@
 import { argue, judge } from "@/lib/server/match";
 import {
   allowModelRequest,
-  ensureReader,
+  noReader,
+  renewReader,
   reply,
   resolveCase,
   type TrialContext,
@@ -19,7 +20,7 @@ export async function POST(request: Request, context: TrialContext) {
 
   if (process.env.SARVAM_API_KEY) {
     // The model limit is counted per reader, and a match can be a reader's first visit.
-    await ensureReader();
+    if (!(await renewReader())) return noReader();
     if (!(await allowModelRequest()))
       return reply({ error: "Too many requests" }, 429);
   }

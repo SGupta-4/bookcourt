@@ -12,6 +12,7 @@ import {
   type Role,
   type Vote,
 } from "@/lib/shared/contracts";
+import { send } from "@/lib/client/send";
 import { JoinForm } from "./Frame";
 import { invite } from "./NewMatch";
 import {
@@ -36,7 +37,7 @@ export default function Match({
   useEffect(() => setBusy(false), []);
 
   async function post<T>(url: string, body: object): Promise<T> {
-    const res = await fetch(url, {
+    const res = await send(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

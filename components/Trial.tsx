@@ -18,6 +18,7 @@ import {
   ScrollText,
   Bookmark,
 } from "lucide-react";
+import { send as post } from "@/lib/client/send";
 import type { Action, Reason, Snapshot } from "@/lib/shared/contracts";
 import { Modal } from "./Frame";
 import { Hearing, Ruling, Choices, Results } from "./Hearing";
@@ -347,7 +348,7 @@ export default function Trial({ initial }: { initial: Snapshot }) {
     setBusy(true);
     fail("");
     try {
-      const res = await fetch(api + "/action", {
+      const res = await post(api + "/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...action, version: v.version }),

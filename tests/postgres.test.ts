@@ -74,7 +74,7 @@ describe.skipIf(!url)("PostgreSQL storage", () => {
     await pool.end();
   });
   beforeEach(async () => {
-    jar = new Map();
+    jar = new Map([["bookcourt", "a reader"]]);
     address = "";
     await pool.query("TRUNCATE trial_progress, match_rooms, model_requests");
     vi.stubEnv("DATABASE_URL", url);
@@ -107,7 +107,6 @@ describe.skipIf(!url)("PostgreSQL storage", () => {
   }
 
   test("steps taken together save one winner", async () => {
-    await (await load()).ensureReader();
     for (const [version, type] of [
       [0, "MARK_READ"],
       [1, "PASS"],
@@ -132,20 +131,20 @@ describe.skipIf(!url)("PostgreSQL storage", () => {
     expect(await expiry()).not.toEqual(before);
   });
   test("an expired case starts again and cannot be brought back", async () => {
-    const { createUpload, ensureReader, openTrial, readTrial, saveTrial } =
+    const { createUpload, startReader, openTrial, readTrial, saveTrial } =
       await load();
-    const key = await ensureReader();
+    const key = await startReader();
     await step(0, "MARK_READ");
     const saved = (await readTrial("bedside"))!;
     const upload = { title: "The Gate" } as Upload;
-    const id = await createUpload(upload);
+    const id = await createUpload(key, upload);
     await expire("trial_progress");
     expect(await readTrial("bedside")).toBeNull();
     const late = { ...saved, version: 2 };
     expect(await saveTrial(key, "bedside", 1, late)).toBe(false);
     const gone = { ...initial(id), upload, version: 1 };
     expect(await saveTrial(key, id, 0, gone)).toBe(false);
-    expect(await openTrial(id)).toBeNull();
+    expect(await openTrial(key, id)).toBeNull();
     expect(await step(0, "MARK_READ")).toBe(200);
     expect((await readTrial("bedside"))!.version).toBe(1);
   });
@@ -163,9 +162,9 @@ describe.skipIf(!url)("PostgreSQL storage", () => {
     expect(await createRoom(room)).toBe(true);
   });
   test("limits hold when requests arrive together", async () => {
-    const { allowDailyModelRequest, allowModelRequest, ensureReader } =
+    const { allowDailyModelRequest, allowModelRequest, startReader } =
       await load();
-    await ensureReader();
+    await startReader();
     const many = (n: number, ask: () => Promise<boolean>) =>
       Promise.all(Array.from({ length: n }, ask)).then(
         (allowed) => allowed.filter(Boolean).length,
@@ -190,10 +189,10 @@ describe.skipIf(!url)("PostgreSQL storage", () => {
       Response.json({ choices: [{ message: { content } }] }),
     );
     vi.stubGlobal("fetch", fetch);
-    const { createRoom, ensureReader, readRoom } = await load();
+    const { createRoom, startReader, readRoom } = await load();
     const { POST } = await import("@/app/api/rooms/[code]/route");
     // The cookie mock is shared, so one player sends both requests.
-    const key = await ensureReader();
+    const key = await startReader();
     await createRoom({
       ...newRoom("ABC234", "bedside", key),
       players: [key, "other"],

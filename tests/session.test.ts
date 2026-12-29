@@ -19,7 +19,7 @@ vi.mock("next/headers", () => ({
 }));
 let dir: string;
 beforeEach(() => {
-  jar = new Map();
+  jar = new Map([["bookcourt", "a reader"]]);
   dir = mkdtempSync(join(tmpdir(), "bookcourt-"));
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   for (const name of [
@@ -86,9 +86,16 @@ test("requests from other sites are refused", async () => {
   expect(refused).toMatchObject({ status: 403 });
 });
 test("a save based on an old version changes nothing", async () => {
-  const { openTrial, saveTrial, readTrial, createRoom, saveRoom, readRoom } =
-    await load();
-  const { key, state } = (await openTrial("bedside"))!;
+  const {
+    openTrial,
+    saveTrial,
+    readTrial,
+    createRoom,
+    saveRoom,
+    readRoom,
+    startReader,
+  } = await load();
+  const { key, state } = (await openTrial(await startReader(), "bedside"))!;
   const next = { ...state, version: 1 };
   expect(await saveTrial(key, "bedside", 0, next)).toBe(true);
   expect(await saveTrial(key, "bedside", 0, { ...next, phase: "result" })).toBe(
@@ -104,8 +111,56 @@ test("a save based on an old version changes nothing", async () => {
   expect(await saveRoom({ ...room, version: 1, started: true })).toBe(false);
   expect((await readRoom("ABC234"))!.started).toBe(false);
 });
+test("a save without a reader cookie is refused until one is set", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  jar = new Map();
+  const trial = params("frankenstein", "bedside");
+  const room = { params: Promise.resolve({ code: "ABC234" }) };
+  const text = "He slept on. ".repeat(47);
+  const json = (body: object) => post(JSON.stringify(body));
+  const step = json({ version: 0, type: "MARK_READ", payload: {} });
+  const routes = {
+    open: await import("@/app/api/trials/[bookId]/[caseId]/route"),
+    action: await import("@/app/api/trials/[bookId]/[caseId]/action/route"),
+    match: await import("@/app/api/trials/[bookId]/[caseId]/match/route"),
+    rooms: await import("@/app/api/rooms/route"),
+    room: await import("@/app/api/rooms/[code]/route"),
+    uploads: await import("@/app/api/uploads/route"),
+    transcribe: await import("@/app/api/transcribe/route"),
+  };
+  for (const res of [
+    await routes.open.POST(post(""), trial),
+    await routes.action.POST(step.clone(), trial),
+    await routes.match.POST(json({ type: "ARGUE", side: "Defense" }), trial),
+    await routes.rooms.POST(json({ caseId: "bedside" })),
+    await routes.room.POST(json({ type: "JOIN" }), room),
+    await routes.uploads.POST(
+      json({ title: "T", author: "", chapter: "1", text }),
+    ),
+    await routes.transcribe.POST(
+      post("sound", { "content-type": "audio/webm" }),
+    ),
+  ])
+    expect(res.status).toBe(428);
+  expect(jar.size).toBe(0);
+  expect(existsSync(join(dir, ".bookcourt"))).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+
+  const { POST } = await import("@/app/api/reader/route");
+  const foreign = post("", { origin: "https://example.org" });
+  expect((await POST(foreign)).status).toBe(403);
+  expect(jar.size).toBe(0);
+  await POST(post(""));
+  const token = jar.get("bookcourt");
+  await POST(post(""));
+  expect(jar.get("bookcourt")).toBe(token);
+  expect((await routes.action.POST(step, trial)).status).toBe(200);
+  expect(jar.get("bookcourt")).toBe(token);
+});
 test("only a step that is accepted saves a case or renews it", async () => {
-  const { readTrial, saveTrial, ensureReader } = await load();
+  const { readTrial, saveTrial, startReader } = await load();
   const { POST } =
     await import("@/app/api/trials/[bookId]/[caseId]/action/route");
   const step = async (version: number, type: string) => {
@@ -120,11 +175,7 @@ test("only a step that is accepted saves a case or renews it", async () => {
 
   const now = Date.now();
   const saved = (await readTrial("bedside"))!;
-  const file = join(
-    dir,
-    ".bookcourt",
-    (await ensureReader()) + ".bedside.json",
-  );
+  const file = join(dir, ".bookcourt", (await startReader()) + ".bedside.json");
   const before = readFileSync(file, "utf8");
   vi.spyOn(Date, "now").mockReturnValue(now + 60000);
   expect(await step(0, "MARK_READ")).toBe(409);
@@ -134,7 +185,7 @@ test("only a step that is accepted saves a case or renews it", async () => {
   // An expired case starts again, and a late save cannot bring the old one back.
   vi.spyOn(Date, "now").mockReturnValue(now + 91 * 24 * 60 * 60 * 1000);
   const late = { ...saved, version: 2 };
-  expect(await saveTrial(await ensureReader(), "bedside", 1, late)).toBe(false);
+  expect(await saveTrial(await startReader(), "bedside", 1, late)).toBe(false);
   expect(await step(0, "MARK_READ")).toBe(200);
 });
 test("an upload belongs to one reader and stays deleted", async () => {
@@ -145,8 +196,10 @@ test("an upload belongs to one reader and stays deleted", async () => {
     readTrial,
     readUploads,
     resolveCase,
+    startReader,
   } = await load();
-  const id = await createUpload(upload);
+  const key = await startReader();
+  const id = await createUpload(key, upload);
   const owner = jar;
   expect(await resolveCase(post("{}"), params("uploads", id))).toBe(id);
   jar = new Map([["bookcourt", "someone else"]]);
@@ -165,16 +218,21 @@ test("an upload belongs to one reader and stays deleted", async () => {
     return { version: 0, type: "MARK_READ", payload: {} };
   };
   expect((await POST(request, params("uploads", id))).status).toBe(404);
-  expect(await openTrial(id)).toBeNull();
+  expect(await openTrial(key, id)).toBeNull();
   expect(await readTrial(id)).toBeNull();
   expect(await readUploads()).toEqual([]);
 });
 test("an upload deleted while parsing an objection cannot use model quota", async () => {
-  const { createUpload, deleteTrial, readTrial, allowModelRequest } =
-    await load();
+  const {
+    createUpload,
+    deleteTrial,
+    readTrial,
+    allowModelRequest,
+    startReader,
+  } = await load();
   const { POST } =
     await import("@/app/api/trials/[bookId]/[caseId]/interpret/route");
-  const id = await createUpload(upload);
+  const id = await createUpload(await startReader(), upload);
   const context = params("uploads", id);
   const body = { version: 0, claimId: "claim", text: "What proof?" };
   const owner = jar;
@@ -216,13 +274,13 @@ test("players who act together pay for each AI turn once", async () => {
     return Response.json({ choices: [{ message: { content } }] });
   });
   vi.stubGlobal("fetch", fetch);
-  const { createRoom, ensureReader, readRoom, saveRoom } = await load();
+  const { createRoom, startReader, readRoom, saveRoom } = await load();
   const { newRoom } = await import("@/lib/server/room");
   const { POST } = await import("@/app/api/rooms/[code]/route");
   const one = jar;
-  const first = await ensureReader();
+  const first = await startReader();
   const two = (jar = new Map());
-  const second = await ensureReader();
+  const second = await startReader();
   const send = async (who: typeof jar, type: string) => {
     jar = who;
     const context = { params: Promise.resolve({ code: "ABC234" }) };
@@ -272,16 +330,17 @@ test("players who act together pay for each AI turn once", async () => {
   expect((await (await retried).json()).votes).toHaveLength(3);
 });
 test("a reader gets ten model requests a minute", async () => {
-  const { allowModelRequest, ensureReader } = await load();
+  const { allowModelRequest, startReader } = await load();
+  jar = new Map();
   expect(await allowModelRequest()).toBe(false);
-  await ensureReader();
+  await startReader();
   for (let i = 0; i < 10; i++) expect(await allowModelRequest()).toBe(true);
   expect(await allowModelRequest()).toBe(false);
 });
 test("a preview cookie opens only for the reader and case it was made for", async () => {
   vi.stubEnv("BOOKCOURT_PREVIEW_KEY", "ab".repeat(32));
-  const { openTrial, readTrial } = await load();
-  await openTrial("bedside");
+  const { openTrial, readTrial, startReader } = await load();
+  await openTrial(await startReader(), "bedside");
   expect(await readTrial("bedside")).toEqual(initial("bedside"));
   const cookie = jar.get("bc-preview-bedside")!;
   jar.set("bc-preview-abandonment", cookie);
@@ -293,8 +352,8 @@ test("a preview cookie opens only for the reader and case it was made for", asyn
   expect(await readTrial("bedside")).toBeNull();
 });
 test("audio is served only for lines in the current step", async () => {
-  const { openTrial } = await load();
-  await openTrial("abandonment");
+  const { openTrial, startReader } = await load();
+  await openTrial(await startReader(), "abandonment");
   const files = await import("node:fs");
   const voices = join(dir, "content/voices/frankenstein/pg84/abandonment/1");
   files.mkdirSync(voices, { recursive: true });

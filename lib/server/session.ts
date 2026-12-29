@@ -87,8 +87,11 @@ export async function readTrial(id: string): Promise<State | null> {
   return row ? (row.state as State) : null;
 }
 
-/** Gives this reader an anonymous cookie, or renews it, and returns their key. */
-export async function ensureReader() {
+/**
+ * Gives this reader an anonymous cookie, or renews it, and returns their key.
+ * Only the reader route may call this for a new visitor, because it answers one tab at a time.
+ */
+export async function startReader() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value || randomBytes(32).toString("base64url");
   jar.set(COOKIE, token, {
@@ -102,15 +105,24 @@ export async function ensureReader() {
 }
 
 /**
- * Starts or resumes this reader's trial and renews the cookie and the stored expiry.
+ * Renews this reader's cookie and returns their key, or null if they have none yet.
+ * Two tabs that each got a new cookie would save as two people, and the browser keeps only one.
+ */
+export async function renewReader() {
+  return (await readerKey()) && startReader();
+}
+export const noReader = () => reply({ error: "No reader cookie" }, 428);
+
+/**
+ * Starts or resumes this reader's trial and renews the stored expiry.
  * Returns null for an upload that is gone, because a blank trial cannot stand in for its case.
  */
 export async function openTrial(
+  key: string,
   id: string,
   fresh = initial(id),
 ): Promise<{ key: string; state: State } | null> {
   const [book, edition] = shelf(id);
-  const key = await ensureReader();
   const resumeOnly = uploadId.test(id) && !fresh.upload;
   if (preview) {
     const state = (await readPreview(key, id)) ?? fresh;
@@ -228,9 +240,9 @@ export const uploadsAvailable =
   roomsAvailable && Boolean(process.env.SARVAM_API_KEY);
 
 /** Stores a generated case as a new trial for this reader and returns its ID. */
-export async function createUpload(upload: Upload) {
+export async function createUpload(key: string, upload: Upload) {
   const id = randomBytes(8).toString("hex");
-  await openTrial(id, { ...initial(id), upload });
+  await openTrial(key, id, { ...initial(id), upload });
   return id;
 }
 
