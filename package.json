@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
+    "postbuild": "node scripts/traces.mjs",
     "start": "next start",
     "test": "vitest run",
     "check": "tsc --noEmit",
