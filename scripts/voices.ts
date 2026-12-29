@@ -53,15 +53,24 @@ async function run() {
       const digest = createHash("sha256").update(body).digest("hex");
       const path = join(dir, line.id + ".wav");
       console.log(id, line.id, personas[line.speaker]);
-      if (dry) continue;
-      if (
-        (await readFile(path + ".sha256", "utf8").catch(() => null)) === digest
-      ) {
+      const saved = await readFile(path + ".sha256", "utf8").catch(() => null);
+      if (saved === digest) {
         const bytes = await readFile(path).catch(() => null);
-        if (bytes) {
+        if (bytes?.length) {
           cache.set(digest, bytes);
           continue;
         }
+      }
+      if (dry) {
+        const problem =
+          saved === null
+            ? "Missing hash"
+            : saved !== digest
+              ? "Outdated clip"
+              : "Missing or empty clip";
+        console.error(problem + ": " + path);
+        process.exitCode = 1;
+        continue;
       }
       let audio = cache.get(digest);
       if (!audio) {
