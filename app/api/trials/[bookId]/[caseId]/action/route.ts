@@ -1,6 +1,7 @@
 import { project, transition } from "@/lib/server/engine";
 import {
-  openTrial,
+  ensureReader,
+  loadTrial,
   reply,
   resolveCase,
   saveTrial,
@@ -16,14 +17,14 @@ export async function POST(request: Request, context: TrialContext) {
 
   // An upload can be deleted in another tab while this request is on its way.
   const gone = () => reply({ error: "Unknown case" }, 404);
-  const trial = await openTrial(id);
-  if (!trial) return gone();
-  const { key, state } = trial;
+  const key = await ensureReader();
+  const state = await loadTrial(id);
+  if (!state) return gone();
   if (action.data.version !== state.version) return reply(project(state), 409);
   const next = transition(state, action.data);
   if (!next) return reply(project(state), 422);
   if (await saveTrial(key, id, state.version, next))
     return reply(project(next));
-  const latest = await openTrial(id);
-  return latest ? reply(project(latest.state), 409) : gone();
+  const latest = await loadTrial(id);
+  return latest ? reply(project(latest), 409) : gone();
 }
