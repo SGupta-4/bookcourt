@@ -57,6 +57,13 @@ npm run test:e2e
 
 The browser tests use Chrome. They build the app and serve it on ports 3100 and 3101 without your credentials, so they never call Sarvam or your database. The second server has a placeholder key, which the voice and upload tests need. Set `TEST_URL` to run against a deployment instead. If that deployment has `SARVAM_API_KEY` set, use a test environment, because objections and AI match turns are then sent to Sarvam.
 
+`npm test` skips the database tests unless `TEST_DATABASE_URL` points to PostgreSQL on this computer. They empty its tables, so give them a database of their own:
+
+```sh
+docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm test
+```
+
 GitHub Actions checks types and voice clips and runs the unit and browser tests on each pull request and on `main`.
 
 The edition script verifies the checksum of [Project Gutenberg eBook 84](https://www.gutenberg.org/ebooks/84), indexes the four letters and 24 chapters and extracts four exhibits. See the [edition manifest](content/books/frankenstein/pg84/edition.json) for anchors and the [Gutenberg license](https://www.gutenberg.org/policy/license.html) for redistribution terms. The source copy retains its license.
