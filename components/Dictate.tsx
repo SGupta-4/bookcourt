@@ -51,31 +51,43 @@ export default function Dictate({
     onActive(true);
     say("");
     document.querySelectorAll("audio").forEach((a) => a.pause());
+    let stream: MediaStream | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const release = () => {
+      clearTimeout(timer);
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+    const fail = () => {
+      if (!signal.aborted)
+        finish(
+          "Could not use the microphone. Allow it in your browser, or type instead.",
+        );
+    };
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const stop = () => stream.getTracks().forEach((track) => track.stop());
-      if (signal.aborted) return stop();
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (signal.aborted) return release();
       const rec = new MediaRecorder(stream);
       recorder.current = rec;
       const chunks: Blob[] = [];
       rec.ondataavailable = (e) => chunks.push(e.data);
-      const timer = setTimeout(() => rec.stop(), MAX_MS);
+      let failed = false;
+      // The browser always sends a stop event after an error.
+      rec.onerror = () => (failed = true);
       // Also fires when the microphone is unplugged or its permission is withdrawn.
       rec.onstop = () => {
-        clearTimeout(timer);
-        stop();
+        release();
+        if (failed) return fail();
         if (!signal.aborted) write(new Blob(chunks, { type: rec.mimeType }));
       };
       rec.start();
+      timer = setTimeout(() => rec.stop(), MAX_MS);
       set("recording");
       say(
         "Listening for up to 30 seconds. Sarvam turns the recording to text.",
       );
     } catch {
-      if (!signal.aborted)
-        finish(
-          "Could not use the microphone. Allow it in your browser, or type instead.",
-        );
+      release();
+      fail();
     }
   }
   async function write(audio: Blob) {
