@@ -43,7 +43,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The home page introduces the game, and **Start game** opens the case list. Both Frankenstein cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. Use this mode with a single local server.
+Open [localhost:3000](http://localhost:3000). The home page introduces the game, and **Start game** opens the case list. Both Frankenstein cases work without credentials. The Next.js server saves progress in the ignored `.bookcourt` directory. It deletes expired saves when it starts and then once an hour. Use this mode with a single local server.
 
 ## Run the checks
 
