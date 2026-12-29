@@ -505,6 +505,33 @@ test("a word between dashes can be picked", () => {
   });
   expect(project(objected).response!.success).toBe(true);
 });
+test("an accepted answer scores however the model spelled it", () => {
+  for (const [shown, answer] of [
+    ["Perhaps", "\uff30erhaps"],
+    ["Peut-\u00eatre", "Peut-e\u0302tre"],
+    ["Definitely", "De\ufb01nitely"],
+    ["Possibly", "\u201cPOSSIBLY,\u201d"],
+  ]) {
+    const sentence = shown + " he left.";
+    const upload: Upload = {
+      ...check(JSON.stringify({ ...written, sentence, word: answer }), [
+        pages[0],
+        sentence,
+      ])!,
+      title: "The Gate",
+      author: "",
+      chapter: "Chapter 2",
+    };
+    const heard = move({ ...initial("0123456789abcdef"), upload }, "MARK_READ");
+    const object = (span: string) =>
+      move(heard, "OBJECT", { span, reason: "inferred_intent" });
+    expect(object("B-0"), answer).toMatchObject({ marker: true, inference: 2 });
+    expect(object("B-1"), answer).toMatchObject({
+      marker: false,
+      inference: 0,
+    });
+  }
+});
 test("an uploaded case plays to a full score and survives a replay", () => {
   const upload: Upload = {
     ...check(JSON.stringify(written), pages)!,
