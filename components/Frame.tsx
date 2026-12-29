@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { send } from "@/lib/client/send";
 import { codeSchema } from "@/lib/shared/contracts";
 export function Modal({
   title,
@@ -141,7 +142,7 @@ export function JoinForm() {
     setBusy(true);
     fail("");
     try {
-      const res = await fetch("/api/rooms/" + code.data, {
+      const res = await send("/api/rooms/" + code.data, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "JOIN" }),

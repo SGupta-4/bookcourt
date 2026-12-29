@@ -1,7 +1,8 @@
 import { act, aiToMove, playAi, viewRoom, type Room } from "@/lib/server/room";
 import {
   allowModelRequest,
-  ensureReader,
+  noReader,
+  renewReader,
   readerKey,
   readRoom,
   reply,
@@ -37,7 +38,8 @@ export async function POST(request: Request, { params }: Context) {
   );
   if (!action.success) return reply({ error: "Invalid action" }, 400);
 
-  const key = await ensureReader();
+  const key = await renewReader();
+  if (!key) return noReader();
   let room: Room | null = null;
   // Both players can act at once, so apply the action again if the other one saved first.
   for (let tries = 0; !room && tries < 5; tries++) {

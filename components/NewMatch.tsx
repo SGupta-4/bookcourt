@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
+import { send } from "@/lib/client/send";
 import type { CaseId } from "@/lib/shared/contracts";
 import { JoinForm } from "./Frame";
 
 /** Creates a match on separate devices and opens it. */
 export async function invite(caseId: CaseId) {
-  const res = await fetch("/api/rooms", {
+  const res = await send("/api/rooms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ caseId }),

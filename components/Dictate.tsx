@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
+import { send } from "@/lib/client/send";
 
 // Sarvam accepts up to 30 seconds per recording.
 const MAX_MS = 29000;
@@ -95,7 +96,7 @@ export default function Dictate({
     set("writing");
     say("Writing down what you said…");
     try {
-      const res = await fetch("/api/transcribe", {
+      const res = await send("/api/transcribe", {
         method: "POST",
         headers: { "Content-Type": audio.type },
         body: audio,

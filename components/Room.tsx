@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Undo2 } from "lucide-react";
+import { send } from "@/lib/client/send";
 import {
   clash,
   matchTurn,
@@ -56,7 +57,7 @@ export default function Room({
     setBusy(true);
     fail("");
     try {
-      const res = await fetch(api, {
+      const res = await send(api, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(action),

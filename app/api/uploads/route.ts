@@ -2,7 +2,8 @@ import {
   allowModelRequest,
   createUpload,
   dailyLimitReached,
-  ensureReader,
+  noReader,
+  renewReader,
   reply,
   sameOrigin,
   uploadsAvailable,
@@ -22,7 +23,8 @@ export async function POST(request: Request) {
   // A case quotes two passages, so one sentence can never pass the checks.
   if (!body.success || split(body.data.text).length < 2)
     return reply({ error: "Invalid chapter" }, 400);
-  await ensureReader();
+  const key = await renewReader();
+  if (!key) return noReader();
   if (!(await allowModelRequest()))
     return reply({ error: "Too many requests" }, 429);
   const upload = await writeCase(body.data);
@@ -31,5 +33,5 @@ export async function POST(request: Request) {
       { error: "No case written" },
       (await dailyLimitReached()) ? 503 : 502,
     );
-  return reply({ id: await createUpload(upload) }, 201);
+  return reply({ id: await createUpload(key, upload) }, 201);
 }

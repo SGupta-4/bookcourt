@@ -3,7 +3,8 @@ import { z } from "zod";
 import { newRoom } from "@/lib/server/room";
 import {
   createRoom,
-  ensureReader,
+  noReader,
+  renewReader,
   reply,
   roomsAvailable,
   sameOrigin,
@@ -23,7 +24,8 @@ export async function POST(request: Request) {
   const body = schema.safeParse(await request.json().catch(() => null));
   if (!body.success) return reply({ error: "Unknown case" }, 400);
   if (!roomsAvailable) return reply({ error: "Unavailable" }, 503);
-  const key = await ensureReader();
+  const key = await renewReader();
+  if (!key) return noReader();
   for (let tries = 0; tries < 5; tries++) {
     const code = randomCode();
     if (await createRoom(newRoom(code, body.data.caseId, key)))
