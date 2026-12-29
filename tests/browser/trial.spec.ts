@@ -183,6 +183,38 @@ test("closing a dialog returns to the button that opened it", async ({
     await expect(opener).toBeFocused();
   }
 });
+for (const action of ["double-clicking Listen", "switching lines"]) {
+  test(`${action} while loading still lets the line play`, async ({ page }) => {
+    await page.goto("/books/frankenstein/bedside");
+    await choose(page, "I’ve read this scene");
+    const line = page.locator(".speech").first();
+    const listen = line.getByRole("button", { name: "Listen" });
+    const loading = Promise.withResolvers<void>();
+    await page.route("**/audio/doubt", async (route) => {
+      await loading.promise;
+      await route.continue();
+    });
+    if (action === "double-clicking Listen") {
+      await listen.dblclick();
+    } else {
+      await listen.click();
+      await page.getByRole("button", { name: "Listen" }).nth(1).click();
+      await expect(
+        page.getByRole("button", { name: "Pause", exact: true }),
+      ).toBeVisible();
+    }
+    loading.resolve();
+    await listen.click();
+    await expect(line.getByRole("button", { name: "Pause" })).toBeVisible();
+  });
+}
+test("a missing clip falls back to captions", async ({ page }) => {
+  await page.route("**/audio/*", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/books/frankenstein/bedside");
+  await choose(page, "I’ve read this scene");
+  await page.getByRole("button", { name: "Listen" }).first().click();
+  await expect(page.getByText("Audio unavailable · captions on")).toBeVisible();
+});
 test("the phone evidence button stays below the hearing", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/books/frankenstein/bedside");
