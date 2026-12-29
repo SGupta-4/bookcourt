@@ -94,8 +94,11 @@ function Speech({ line, controls }: { line: Line; controls: Controls }) {
               try {
                 await el.play();
                 play("playing");
-              } catch {
-                play("unavailable");
+              } catch (error) {
+                if (!(
+                  error instanceof DOMException && error.name === "AbortError"
+                ))
+                  play("unavailable");
               }
             }}
           >
@@ -115,7 +118,9 @@ function Speech({ line, controls }: { line: Line; controls: Controls }) {
         <audio
           ref={audio}
           onEnded={() => play("idle")}
-          onPause={() => play("idle")}
+          onPause={() =>
+            play((state) => (state === "playing" ? "idle" : state))
+          }
         />
       </div>
     </section>
