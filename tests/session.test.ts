@@ -172,6 +172,72 @@ test("an unsaved published case still returns its initial snapshot", async () =>
   expect(response.status).toBe(422);
   expect(await response.json()).toMatchObject({ version: 0, phase: "read" });
 });
+test("players who act together pay for each AI turn once", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "fixture");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const spoken = "Victor saw one hand and left the room. [E5B]";
+  let release = () => {};
+  let content = spoken;
+  const fetch = vi.fn(async () => {
+    await new Promise<void>((resolve) => (release = resolve));
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { createRoom, ensureReader, readRoom, saveRoom } = await load();
+  const { newRoom } = await import("@/lib/server/room");
+  const { POST } = await import("@/app/api/rooms/[code]/route");
+  const one = jar;
+  const first = await ensureReader();
+  const two = (jar = new Map());
+  const second = await ensureReader();
+  const send = async (who: typeof jar, type: string) => {
+    jar = who;
+    const context = { params: Promise.resolve({ code: "ABC234" }) };
+    return POST(post(JSON.stringify({ type })), context);
+  };
+  const calls = (n: number) =>
+    vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(n));
+  const lobby = newRoom("ABC234", "bedside", first);
+  await createRoom({
+    ...lobby,
+    players: [first, second],
+    picks: ["Judge", "Judge"],
+  });
+
+  const start = send(one, "START");
+  await calls(1);
+  const waiting = await send(two, "START");
+  expect(waiting.status).toBe(202);
+  expect(await waiting.text()).not.toMatch(/aiUntil|players/);
+  release();
+  await calls(2);
+  expect((await send(two, "ADVANCE")).status).toBe(202);
+  release();
+  expect(await (await start).json()).toMatchObject({ args: [{}, {}] });
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  // Both humans voted, so the AI judge decides. Its request is lost.
+  const room = (await readRoom("ABC234"))!;
+  const vote = { choice: "Supported", reason: "Yes." };
+  const votes = ["Player 1", "Player 2"].map((by) => ({ ...vote, by }));
+  await saveRoom({
+    ...room,
+    votes,
+    version: room.version + 1,
+    aiUntil: Date.now() - 1,
+  });
+  // A judge that fails gives the turn back at once.
+  content = "No verdict.";
+  const failed = send(one, "ADVANCE");
+  await calls(3);
+  release();
+  expect((await failed).status).toBe(200);
+  content = "One hand is not proof of an attack. [Supported]";
+  const retried = send(two, "ADVANCE");
+  await calls(4);
+  release();
+  expect((await (await retried).json()).votes).toHaveLength(3);
+});
 test("a reader gets ten model requests a minute", async () => {
   const { allowModelRequest, ensureReader } = await load();
   expect(await allowModelRequest()).toBe(false);

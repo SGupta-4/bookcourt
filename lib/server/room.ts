@@ -10,8 +10,12 @@ import {
 } from "@/lib/shared/contracts";
 import { argue, judge, matchCase } from "./match";
 
-/** `players` holds hashed reader keys in seat order and never leaves the server. */
-export type Room = Omit<RoomView, "seat" | "joined"> & { players: string[] };
+/** `players` holds hashed reader keys in seat order. Neither extra field leaves the server. */
+export type Room = Omit<RoomView, "seat" | "joined"> & {
+  players: string[];
+  /** While this time is ahead, one request is already playing the AI's turn. */
+  aiUntil?: number;
+};
 
 export const newRoom = (code: string, caseId: CaseId, key: string): Room => ({
   code,
@@ -28,7 +32,7 @@ const turn = (room: Room) => matchTurn(room.picks, room.args, room.votes);
 
 /** What this player may see, or null if they are not in the match. */
 export function viewRoom(room: Room, key: string): RoomView | null {
-  const { players, ...view } = room;
+  const { players, aiUntil, ...view } = room;
   const seat = players.indexOf(key);
   if (seat < 0) return null;
   return {

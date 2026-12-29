@@ -69,7 +69,9 @@ export default function Room({
         const next: RoomView = await res.json();
         accept(next);
         const { done, waiting } = matchTurn(next.picks, next.args, next.votes);
-        if (next.started && !done && !waiting.length)
+        // 202 means that the other player's request is already running the AI's turn.
+        const current = res.status !== 202 && next.version === version.current;
+        if (current && next.started && !done && !waiting.length)
           fail("The AI could not take its turn. Wait a moment and try again.");
       } else if (res.status === 404) setGone(true);
       else if (res.status === 422 && action.type === "JOIN") setTaken(true);
