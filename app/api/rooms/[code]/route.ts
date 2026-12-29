@@ -13,6 +13,9 @@ import { codeSchema, roomActionSchema } from "@/lib/shared/contracts";
 // Starting a match between two judges can wait on two AI arguments.
 export const maxDuration = 60;
 
+// Longer than one AI turn's 20-second limit, so only a turn that was lost can be taken over.
+const AI_TURN_MS = 30000;
+
 type Context = { params: Promise<{ code: string }> };
 const missing = () => reply({ error: "Unknown match" }, 404);
 
@@ -48,14 +51,31 @@ export async function POST(request: Request, { params }: Context) {
 
   // Joining and picking never run AI turns, so reloading the page cannot repeat one in progress.
   while (!["JOIN", "PICK"].includes(action.data.type) && aiToMove(room)) {
-    if (process.env.SARVAM_API_KEY && !(await allowModelRequest())) break;
-    const next = await playAi(room);
-    if (!next) break;
-    if (!(await saveRoom(next))) {
-      room = (await readRoom(code.data)) ?? room;
-      break;
+    if ((room.aiUntil ?? 0) > Date.now())
+      return reply(viewRoom(room, key), 202);
+    // Only the request that saves this may spend credits on the turn.
+    const turn: Room = {
+      ...room,
+      version: room.version + 1,
+      aiUntil: Date.now() + AI_TURN_MS,
+    };
+    const claimed = await saveRoom(turn);
+    const allowed =
+      claimed && (!process.env.SARVAM_API_KEY || (await allowModelRequest()));
+    const played = allowed ? await playAi(turn) : null;
+    const next: Room = {
+      ...(played ?? turn),
+      version: turn.version + 1,
+      aiUntil: undefined,
+    };
+    if (claimed && (await saveRoom(next))) {
+      room = next;
+      if (!played) break;
+      continue;
     }
-    room = next;
+    const latest: Room | null = await readRoom(code.data);
+    if (!latest) return missing();
+    room = latest;
   }
   return reply(viewRoom(room, key));
 }
