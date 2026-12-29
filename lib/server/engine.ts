@@ -10,6 +10,7 @@ import type {
   Line,
   Passage,
 } from "@/lib/shared/contracts";
+import { plain } from "@/lib/shared/text";
 import type { Upload } from "./upload";
 import { resolve } from "./scope";
 import { withAvailability } from "./audio";
@@ -268,7 +269,9 @@ const wordsIn = ({ sentence, challenge }: Case) =>
   }));
 /** Drops case and punctuation, so "Perhaps," matches "perhaps". */
 export const bare = (word: string) =>
-  word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  plain(word)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 
 export type State = {
   caseId: string;
