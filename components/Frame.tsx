@@ -10,7 +10,8 @@ import {
   Pin,
   Users,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { codeSchema } from "@/lib/shared/contracts";
 export function Modal({
   title,
   children,
@@ -129,9 +130,46 @@ export function Header() {
     </header>
   );
 }
+/** Typing a code is a choice to play, so this joins at once. Opening a link asks first. */
 export function JoinForm() {
+  const [busy, setBusy] = useState(true);
+  const [error, fail] = useState("");
+  useEffect(() => setBusy(false), []);
+  async function join(typed: FormDataEntryValue | null) {
+    const code = codeSchema.safeParse(typed);
+    if (!code.success) return fail("Check the code. It has six characters.");
+    setBusy(true);
+    fail("");
+    try {
+      const res = await fetch("/api/rooms/" + code.data, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "JOIN" }),
+      });
+      if (res.ok) {
+        location.assign("/rooms?code=" + code.data);
+        return;
+      }
+      fail(
+        res.status === 404
+          ? "No match found. Check the code with the other player. Codes expire after a day."
+          : res.status === 422
+            ? "This match already has two players."
+            : "Could not join the match. Try again.",
+      );
+    } catch {
+      fail("Could not reach the match. Check your connection and try again.");
+    }
+    setBusy(false);
+  }
   return (
-    <form className="join" action="/rooms">
+    <form
+      className="join"
+      onSubmit={(e) => {
+        e.preventDefault();
+        join(new FormData(e.currentTarget).get("code"));
+      }}
+    >
       <label htmlFor="code">Have a join code?</label>
       <input
         id="code"
@@ -143,9 +181,10 @@ export function JoinForm() {
         autoCapitalize="characters"
         spellCheck={false}
       />
-      {/* Typing a code is a choice to play. Opening a link is not, so it asks first. */}
-      <input type="hidden" name="join" value="1" />
-      <button className="secondary">Join match</button>
+      <button className="secondary" disabled={busy}>
+        Join match
+      </button>
+      {error && <div role="alert">{error}</div>}
     </form>
   );
 }

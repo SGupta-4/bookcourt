@@ -8,9 +8,9 @@ import Room from "@/components/Room";
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string | string[]; join?: string }>;
+  searchParams: Promise<{ code?: string | string[] }>;
 }) {
-  const { join, ...query } = await searchParams;
+  const query = await searchParams;
   const code = codeSchema.safeParse(query.code);
   const room = code.success ? await readRoom(code.data) : null;
   if (room) {
@@ -23,7 +23,6 @@ export default async function Page({
         live={!!process.env.SARVAM_API_KEY}
         seated={seated}
         full={!seated && room.players.length > 1}
-        join={join === "1"}
       />
     );
   }

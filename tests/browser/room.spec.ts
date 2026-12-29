@@ -18,6 +18,7 @@ async function connect(browser: Browser, caseId: string) {
   await two.getByLabel("Have a join code?").fill(code.toLowerCase());
   await click(two, "Join match");
   await heading(two, "Choose your role");
+  await expect(two).toHaveURL("/rooms?code=" + code);
   await heading(one, "Choose your role");
   return { one, two, code };
 }
@@ -123,7 +124,10 @@ test("opening a link does not take the seat until the player joins", async ({
   const link = one.url();
   // A chat app can open the link in its own browser first.
   const preview = await (await browser.newContext()).newPage();
-  await preview.goto(link);
+  // Links copied from older versions of the page asked to join at once.
+  await preview.goto(link + "&join=1");
+  await heading(preview, "Join match");
+  await preview.reload();
   await heading(preview, "Join match");
   const two = await (await browser.newContext()).newPage();
   await two.goto(link);
@@ -176,6 +180,9 @@ test("unknown codes and cross-origin requests are refused", async ({
 }) => {
   await page.goto("/rooms?code=ZZZZZZ");
   await heading(page, "No match found");
+  await page.getByLabel("Have a join code?").fill("ZZZZZZ");
+  await click(page, "Join match");
+  await expect(page.getByText(/Codes expire after a day/)).toHaveCount(2);
   const headers = { Origin: "https://example.org" };
   const data = { caseId: "bedside" };
   expect((await request.post("/api/rooms", { headers, data })).status()).toBe(
